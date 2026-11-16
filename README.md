@@ -4,7 +4,7 @@
 
 ![Python](https://img.shields.io/badge/python-3.12-blue) ![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688) ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-336791) ![Status](https://img.shields.io/badge/status-Phase%201%20MVP-orange) ![License](https://img.shields.io/badge/license-proprietary-lightgrey)
 
-> This repository contains the **backend** (API, database, background workers). The web app will be added when it is ready for review.
+> This repository contains the **backend** (API, database, background workers) and the **web app** (`frontend/`).
 
 ---
 
@@ -59,6 +59,7 @@ Details: [docs/04_progress_and_roadmap.md](docs/04_progress_and_roadmap.md)
 | Media storage | Local disk (development), S3-compatible — Cloudflare R2 / MinIO (production) |
 | Security | bcrypt, PyJWT, Fernet encryption, HttpOnly refresh cookies, CSRF protection, rate limiting |
 | Platforms | Meta Graph API (Facebook, Instagram), LinkedIn API |
+| Web app | React, TypeScript, Vite, Tailwind CSS, TanStack Query |
 | Local infrastructure | Docker Compose |
 
 ## Repository layout
@@ -77,13 +78,30 @@ Details: [docs/04_progress_and_roadmap.md](docs/04_progress_and_roadmap.md)
 │   ├── alembic/           database migrations
 │   ├── seeds/             demo data and Smart Templates
 │   ├── tests/             unit and database integration tests
-│   ├── docker-compose.yml PostgreSQL, Redis, MinIO for local development
+│   ├── docker-compose.yml Docker project "omnipost": database, Redis, API, worker, scheduler, web app
 │   └── Dockerfile
+├── frontend/              web app (React + Vite)
+├── scripts/               setup and start scripts (Windows .ps1, macOS/Linux .sh)
+├── start-docker.cmd       Windows: double-click to run everything in Docker
 ├── docs/                  project documentation
 └── .github/               CI workflow, pull request and issue templates
 ```
 
 ## Getting started
+
+**Easiest: only Docker Desktop needed.** Open Docker Desktop and wait for *Engine running*, then:
+
+| Windows | macOS / Linux |
+|---|---|
+| Double-click `start-docker.cmd` in the repository root | `bash scripts/docker-up.sh` |
+
+This builds everything, sets up the database with demo data, starts the backend (API, worker, scheduler) and the web app, and serves it at **http://localhost:4173**. The first run takes a few minutes. After that, Docker Desktop shows one project, **omnipost**: its ▶ and ■ buttons start and stop the whole app (your data is kept). After pulling new code, run `start-docker.cmd` again to rebuild.
+
+Demo sign-in (local only): `demo@example.com` / `DemoPassword123!` (owner), `reviewer@example.com` / `DemoPassword123!` (approver), `staff@example.com` / `DemoPassword123!` (staff console at `/admin`).
+
+Full setup guide, including developer mode: [docs/07_setup_guide.md](docs/07_setup_guide.md).
+
+### Backend only, by hand
 
 **Prerequisites:** Python 3.12, Docker Desktop.
 
