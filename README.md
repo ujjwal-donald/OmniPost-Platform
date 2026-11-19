@@ -83,6 +83,7 @@ Details: [docs/04_progress_and_roadmap.md](docs/04_progress_and_roadmap.md)
 ├── frontend/              web app (React + Vite)
 ├── scripts/               setup and start scripts (Windows .ps1, macOS/Linux .sh)
 ├── start-docker.cmd       Windows: double-click to run everything in Docker
+├── deploy/                production setup for one Linux server (see deploy/README.md)
 ├── docs/                  project documentation
 └── .github/               CI workflow, pull request and issue templates
 ```
