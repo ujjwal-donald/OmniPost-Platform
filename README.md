@@ -54,7 +54,7 @@ As of 30 November 2026.
 | Hosted review environment | ⏳ Planned |
 | AI content generation | ⏳ Phase 2 |
 
-Details as of 7 November: [docs/04_progress_and_roadmap.md](docs/04_progress_and_roadmap.md)
+Details: [docs/04_progress_and_roadmap.md](docs/04_progress_and_roadmap.md)
 
 ## Tech stack
 
