@@ -1,8 +1,32 @@
 from abc import ABC, abstractmethod
+from dataclasses import dataclass
 from typing import Any
 
 from app.core.constants import PLATFORM_CHAR_LIMITS
 from app.core.exceptions import PermanentPublishError, RetryablePublishError  # noqa: F401 (re-export)
+
+
+@dataclass(frozen=True)
+class MediaItem:
+    """One attached photo or video, in carousel order, as an adapter sees it.
+
+    `url` is the same publicly fetchable URL that is in `media_urls`
+    (a placeholder during validation). Adapters that only need URLs can
+    ignore this; LinkedIn needs the type, format and alt text."""
+    url: str
+    kind: str = "image"          # "image" | "video"
+    mime: str | None = None      # e.g. "image/webp"; None when unknown
+    alt_text: str | None = None
+
+    @classmethod
+    def from_post_media(cls, media, url: str) -> "MediaItem":
+        kind = getattr(media.media_type, "value", media.media_type)
+        return cls(
+            url=url,
+            kind="video" if kind == "video" else "image",
+            mime=(media.meta or {}).get("mime"),
+            alt_text=media.alt_text or None,
+        )
 
 
 class SocialPublishAdapter(ABC):
@@ -10,6 +34,7 @@ class SocialPublishAdapter(ABC):
 
     publish() receives media as PUBLICLY FETCHABLE URLs already resolved by
     the storage service (presigned S3 GETs). Adapters never see storage keys.
+    `media`, when given, describes the same files in the same order.
 
     Returns a FILTERED result only — {"platform_post_id", "url",
     "published_at"} — raw provider responses are never persisted upstream.
@@ -27,11 +52,12 @@ class SocialPublishAdapter(ABC):
         account_metadata: dict[str, Any],
         hashtags: list[str] | None = None,
         cta: str | None = None,
+        media: list[MediaItem] | None = None,
     ) -> dict[str, Any]:
         ...
 
     @abstractmethod
-    def validate_media(self, media_urls: list[str]) -> list[str]:
+    def validate_media(self, media_urls: list[str], media: list[MediaItem] | None = None) -> list[str]:
         """Platform constraint check. Returns error strings (empty = valid)."""
         ...
 

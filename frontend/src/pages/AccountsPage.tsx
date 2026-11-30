@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { toast } from "sonner";
 
-import { EmptyState, PageHeader, TileTitle } from "@/components/common";
+import { EmptyState, LoadError, PageHeader, TileTitle } from "@/components/common";
 import { BentoGrid, Tile } from "@/components/Tile";
 import {
   AlertDialog,
@@ -21,19 +21,15 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { accountHealth } from "@/lib/accountHealth";
 import { api, ApiError, type Schemas, type SocialAccount } from "@/lib/api";
-import { daysUntil, formatDateTime, PLATFORMS, platformName } from "@/lib/format";
-import { keys, useAccounts, useMyRole, useWorkspacePosts } from "@/lib/queries";
+import { formatDateTime, PLATFORMS, platformName } from "@/lib/format";
+import { keys, platformEnabled, useAccounts, useFeatures, useMyRole, useWorkspacePosts } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 import { PlatformMark } from "@/pages/posts/parts";
 import { useWorkspace } from "@/lib/workspace";
 
-function health(a: SocialAccount): { label: string; tone: "success" | "warning" | "danger" | "neutral"; days: number | null } {
-  const days = daysUntil(a.token_expires_at);
-  if (days !== null && days <= 0) return { label: "Expired", tone: "danger", days };
-  if (a.needs_reauth || (days !== null && days <= 7)) return { label: "Refresh soon", tone: "warning", days };
-  return { label: "Working", tone: "success", days };
-}
+const health = accountHealth;
 
 export function AccountsPage() {
   const qc = useQueryClient();
@@ -41,6 +37,7 @@ export function AccountsPage() {
   const role = useMyRole();
   const isAdmin = role === "owner" || role === "admin";
   const accounts = useAccounts();
+  const features = useFeatures();
   const failed = useWorkspacePosts({ status: "failed", limit: 3 });
   const [params, setParams] = useSearchParams();
 
@@ -93,7 +90,8 @@ export function AccountsPage() {
       <Tile className="flex-row flex-wrap items-center justify-between gap-4 md:col-span-12">
         <PageHeader
           eyebrow="Posts go out through these"
-          title="Your social accounts"
+          title="Social Accounts"
+          accent={accounts.data ? `${accounts.data.filter((a) => a.is_active).length} connected` : undefined}
           actions={
             isAdmin ? (
               <>
@@ -113,6 +111,10 @@ export function AccountsPage() {
 
       {accounts.isLoading ? (
         [0, 1, 2].map((i) => <Skeleton key={i} className="h-48 md:col-span-4" />)
+      ) : accounts.isError ? (
+        <div className="md:col-span-12">
+          <LoadError what="your connected accounts" onRetry={() => void accounts.refetch()} />
+        </div>
       ) : (accounts.data ?? []).length === 0 ? (
         <div className="md:col-span-12">
           <EmptyState title="No accounts connected">
@@ -122,7 +124,8 @@ export function AccountsPage() {
         </div>
       ) : (
         accounts.data!.map((a) => {
-          const h = health(a);
+          const canPost = platformEnabled(features.data, a.platform);
+          const h = health(a, canPost);
           const isTest = a.platform_account_id.startsWith("mock") || a.account_type === "test";
           const pct = h.days === null ? 100 : Math.max(4, Math.min(100, Math.round((h.days / 60) * 100)));
           return (
@@ -158,8 +161,16 @@ export function AccountsPage() {
                   </div>
                 </div>
               )}
+              {canPost === false && (
+                <p className="m-0 text-[13px]">
+                  Posting to {platformName(a.platform)} is off for this workspace right now — it isn’t in your plan, or it’s paused for a
+                  while on our side.{" "}
+                  <Link to="/settings#plan" className="font-semibold underline underline-offset-4">
+                    See your plan
+                  </Link>
+                </p>
+              )}
               {isTest && <p className="m-0 text-[13px] opacity-80">Posts here are practice runs — nothing reaches the real page.</p>}
-              {a.platform === "linkedin" && <p className="m-0 text-[13px] opacity-80">LinkedIn posts text only for now; photos are skipped.</p>}
               <p className="m-0 text-xs opacity-70">Connected {formatDateTime(a.connected_at)}</p>
               {isAdmin && (
                 <div className="mt-auto flex gap-3">

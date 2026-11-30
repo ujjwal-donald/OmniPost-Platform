@@ -27,15 +27,28 @@ export const keys = {
 };
 
 /** Workspace-wide posts (optionally one status), honouring the brand filter. */
-export function useWorkspacePosts(opts: { status?: Post["status"]; limit?: number; page?: number } = {}) {
+export function useWorkspacePosts(opts: { status?: Post["status"]; overdue?: boolean; limit?: number; page?: number } = {}) {
   const { workspace, brandId } = useWorkspace();
-  const { status, limit = 20, page = 1 } = opts;
+  const { status, overdue = false, limit = 20, page = 1 } = opts;
   return useQuery({
-    queryKey: [...keys.wsPosts(workspace?.id), brandId, status ?? "all", limit, page],
+    queryKey: [...keys.wsPosts(workspace?.id), brandId, status ?? "all", overdue, limit, page],
     queryFn: () =>
       api<PostList>(`/workspaces/${workspace!.id}/posts`, {
-        query: { status, limit, page, brand_id: brandId === ALL_BRANDS ? undefined : brandId },
+        query: { status, overdue: overdue || undefined, limit, page, brand_id: brandId === ALL_BRANDS ? undefined : brandId },
       }),
+    enabled: !!workspace,
+  });
+}
+
+export type Home = Schemas["HomeResponse"];
+
+/** Home's post cards in one request, honouring the brand filter. */
+export function useHome() {
+  const { workspace, brandId } = useWorkspace();
+  return useQuery({
+    queryKey: [...keys.wsPosts(workspace?.id), brandId, "home"],
+    queryFn: () =>
+      api<Home>(`/workspaces/${workspace!.id}/home`, { query: { brand_id: brandId === ALL_BRANDS ? undefined : brandId } }),
     enabled: !!workspace,
   });
 }
@@ -64,6 +77,34 @@ export function useMyRole(): "owner" | "admin" | "member" | null {
   const members = useMembers();
   const me = members.data?.find((m) => m.user_id === user?.id);
   return (me?.role as "owner" | "admin" | "member" | undefined) ?? null;
+}
+
+export type WorkspaceFeatures = Schemas["WorkspaceFeaturesResponse"];
+
+/** What the workspace's plan allows right now (display only — the API enforces it). */
+export function useFeatures() {
+  const { workspace } = useWorkspace();
+  return useQuery({
+    queryKey: ["features", workspace?.id],
+    queryFn: () => api<WorkspaceFeatures>(`/workspaces/${workspace!.id}/features`),
+    enabled: !!workspace,
+    staleTime: 60_000,
+  });
+}
+
+/** The feature that lets a workspace publish to each platform (backend: PLATFORM_FEATURE). */
+export const PLATFORM_FEATURE: Record<string, string> = {
+  facebook: "facebook_publishing",
+  instagram: "instagram_publishing",
+  linkedin: "linkedin_publishing",
+};
+
+/** Can this workspace post to `platform` right now? undefined while unknown. */
+export function platformEnabled(features: WorkspaceFeatures | undefined, platform: string): boolean | undefined {
+  if (!features) return undefined;
+  const key = PLATFORM_FEATURE[platform];
+  if (!key) return true;
+  return features.features.find((f) => f.key === key)?.enabled ?? false;
 }
 
 export function useTemplates(filters: { industry?: string; category?: string; search?: string } = {}) {

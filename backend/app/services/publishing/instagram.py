@@ -30,7 +30,7 @@ class InstagramAdapter(SocialPublishAdapter):
     CONTAINER_POLL_ATTEMPTS = 10
     CONTAINER_POLL_INTERVAL_SECONDS = 3.0
 
-    def validate_media(self, media_urls: list[str]) -> list[str]:
+    def validate_media(self, media_urls: list[str], media=None) -> list[str]:
         errors = []
         if not media_urls:
             errors.append("Instagram requires at least one image.")
@@ -38,7 +38,8 @@ class InstagramAdapter(SocialPublishAdapter):
             errors.append("MVP supports a single image per Instagram post; carousels arrive in Phase 2.")
         return errors
 
-    def publish(self, caption, media_urls, access_token, account_metadata, hashtags=None, cta=None) -> dict[str, Any]:
+    def publish(self, caption, media_urls, access_token, account_metadata, hashtags=None, cta=None,
+                media=None) -> dict[str, Any]:
         errors = self.validate_media(media_urls)
         if errors:
             raise PermanentPublishError("; ".join(errors))
@@ -108,7 +109,8 @@ class InstagramAdapter(SocialPublishAdapter):
                 except (httpx.TimeoutException, httpx.NetworkError) as exc:
                     raise UnknownOutcomePublishError(f"Instagram media_publish request dropped: {exc}") from exc
                 if p_resp.status_code != 200:
-                    _classify_meta_error(p_resp.status_code, _safe_error(p_resp), "Instagram publish")
+                    _classify_meta_error(p_resp.status_code, _safe_error(p_resp), "Instagram publish",
+                                         final_write=True)
 
                 media_id = p_resp.json().get("id")
                 return {

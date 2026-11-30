@@ -45,13 +45,14 @@ def test_instagram_caption_limit():
         )
 
 
-def test_linkedin_mock_text_only_flags_skipped_media():
+def test_linkedin_mock_publish_counts_images():
     result = LinkedInAdapter().publish(
         caption="Q4 roadmap update", media_urls=["https://example.invalid/i.jpg"],
         access_token="mock-li", account_metadata={"author_urn": "urn:li:organization:1"},
     )
     assert result["platform_post_id"].startswith("urn:li:share:mock_")
-    assert result["media_skipped"] is True
+    assert result["image_count"] == 1
+    assert "media_skipped" not in result
 
 
 def test_linkedin_caption_limit():

@@ -31,3 +31,8 @@ Thumbs.db
 # Production deploy: secrets and database dumps stay on the server
 deploy/.env
 deploy/backups/
+
+# Playwright browser tests: run output
+frontend/test-results/
+frontend/playwright-report/
+frontend/blob-report/

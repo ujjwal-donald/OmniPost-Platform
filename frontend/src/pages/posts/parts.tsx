@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { useState, type CSSProperties, type KeyboardEvent } from "react";
 
+import { SafeImage } from "@/components/SafeImage";
 import { initials } from "@/lib/brandColor";
 import { cn } from "@/lib/utils";
 
@@ -159,7 +160,60 @@ type PreviewProps = {
   hashtags: string[];
   cta?: string | null;
   imageUrl?: string;
+  /** Every photo in carousel order. LinkedIn shows them all; the others show the first. */
+  imageUrls?: string[];
+  /** Why the attached media can't go to LinkedIn, if it can't (see linkedinMediaNotice). */
+  linkedinNotice?: string;
 };
+
+/** Mirrors LinkedInAdapter.validate_media so the preview warns before publishing does. */
+export function linkedinMediaNotice(media: { media_type: string; media_url: string }[]): string | undefined {
+  if (media.some((m) => m.media_type === "video")) {
+    return "LinkedIn video posts aren't supported yet. Remove the video, or leave LinkedIn out of this post.";
+  }
+  const isWebp = (url: string) => {
+    try {
+      return new URL(url, window.location.origin).pathname.toLowerCase().endsWith(".webp");
+    } catch {
+      return false;
+    }
+  };
+  if (media.some((m) => isWebp(m.media_url))) {
+    return "LinkedIn accepts JPG, PNG or GIF photos. Replace the WEBP photo, or leave LinkedIn out of this post.";
+  }
+  return undefined;
+}
+
+/** LinkedIn's layout: one photo full width; two side by side; three or more as one large and two small. */
+function LinkedInImages({ urls }: { urls: string[] }) {
+  if (urls.length === 0) return null;
+  const cell = "w-full bg-zinc-950 object-cover text-white/70";
+  if (urls.length === 1) {
+    return <SafeImage retry src={urls[0]} alt="" className={cn(cell, "aspect-[4/3]")} />;
+  }
+  if (urls.length === 2) {
+    return (
+      <div className="grid grid-cols-2 gap-0.5">
+        {urls.map((u, i) => (
+          <SafeImage key={i} retry src={u} alt="" className={cn(cell, "aspect-square")} />
+        ))}
+      </div>
+    );
+  }
+  const more = urls.length - 3;
+  return (
+    <div className="grid grid-cols-2 gap-0.5">
+      <SafeImage retry src={urls[0]} alt="" className={cn(cell, "col-span-2 aspect-[2/1]")} />
+      <SafeImage retry src={urls[1]} alt="" className={cn(cell, "aspect-square")} />
+      <div className="relative">
+        <SafeImage retry src={urls[2]} alt="" className={cn(cell, "aspect-square")} />
+        {more > 0 && (
+          <span className="absolute inset-0 grid place-items-center bg-black/55 text-2xl font-semibold text-white">+{more}</span>
+        )}
+      </div>
+    </div>
+  );
+}
 
 function Avatar({ name, style, className }: { name: string; style?: CSSProperties; className?: string }) {
   return (
@@ -175,7 +229,7 @@ function tagLine(hashtags: string[]): string {
 
 /** The post as followers will see it on each platform. Text is exactly what gets published. */
 export function PlatformPreview(props: PreviewProps) {
-  const { platform, accountName, brandStyle, caption, hashtags, cta, imageUrl } = props;
+  const { platform, accountName, brandStyle, caption, hashtags, cta, imageUrl, imageUrls, linkedinNotice } = props;
   const handle = accountName.toLowerCase().replace(/[^a-z0-9]+/g, "");
   const tags = tagLine(hashtags);
   const ctaLine = cta ? `${platform === "linkedin" ? "🔗" : "👉"} ${cta}` : "";
@@ -195,7 +249,7 @@ export function PlatformPreview(props: PreviewProps) {
           <Ellipsis className="size-5 text-white/80" aria-hidden="true" />
         </header>
         {imageUrl ? (
-          <img src={imageUrl} alt="" className="aspect-square w-full bg-zinc-950 object-cover" />
+          <SafeImage retry src={imageUrl} alt="" className="aspect-square w-full bg-zinc-950 object-cover text-white/70" />
         ) : (
           <div className="grid aspect-square place-items-center bg-zinc-950 text-[13px] text-white/60">
             <span className="flex items-center gap-2">
@@ -247,7 +301,7 @@ export function PlatformPreview(props: PreviewProps) {
           {tags && <span className="block text-[#4599ff]">{tags}</span>}
           {ctaLine && <span className="block">{ctaLine}</span>}
         </div>
-        {imageUrl && <img src={imageUrl} alt="" className="aspect-square w-full bg-zinc-950 object-cover" />}
+        {imageUrl && <SafeImage retry src={imageUrl} alt="" className="aspect-square w-full bg-zinc-950 object-cover text-white/70" />}
         <div className="mx-4 flex h-11 items-center justify-around border-t border-white/10 text-[15px] text-[#b0b3b8]">
           <span className="flex items-center gap-2"><ThumbsUp className="size-[18px]" aria-hidden="true" />Like</span>
           <span className="flex items-center gap-2"><MessageCircle className="size-[18px]" aria-hidden="true" />Comment</span>
@@ -274,11 +328,13 @@ export function PlatformPreview(props: PreviewProps) {
         {tags && <span className="block text-[#71b7fb]">{tags}</span>}
         {ctaLine && <span className="block">{ctaLine}</span>}
       </div>
-      {imageUrl && (
-        <p className="mx-4 mb-3 flex items-start gap-2 rounded-lg border border-white/10 px-3 py-2 text-xs text-white/70">
+      {linkedinNotice ? (
+        <p role="note" className="mx-4 mb-3 flex items-start gap-2 rounded-lg border border-white/10 px-3 py-2 text-xs text-white/70">
           <ImageIcon className="mt-px size-3.5 flex-none" aria-hidden="true" />
-          The image is not attached on LinkedIn yet. It posts the text only.
+          {linkedinNotice}
         </p>
+      ) : (
+        <LinkedInImages urls={imageUrls ?? (imageUrl ? [imageUrl] : [])} />
       )}
       <div className="mx-4 flex h-11 items-center justify-around border-t border-white/10 text-sm text-white/70">
         <span className="flex items-center gap-2"><ThumbsUp className="size-[18px]" aria-hidden="true" />Like</span>

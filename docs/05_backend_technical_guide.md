@@ -231,7 +231,7 @@ adapter.validate_text(text) -> [errors]       # character limits
 
 - **Facebook**: one POST to `/{page_id}/photos` or `/feed`.
 - **Instagram**: 3 steps — create a media container from a public image URL, poll until Meta has ingested it, then publish. (This is why production needs S3: Meta downloads the image.)
-- **LinkedIn**: text only for now (image upload is a separate multi-step API — Phase 2).
+- **LinkedIn**: text, one photo, or 2–20 photos (JPG, PNG or GIF), through LinkedIn's Images API and Posts API. Each photo is uploaded first; only the final post call can make something public, so only that call can end in "needs review". Videos and WEBP photos are refused with a clear message. The `LinkedIn-Version` header comes from `LINKEDIN_API_VERSION`.
 
 Every Meta call carries `appsecret_proof` (an HMAC of the token with our app secret), so a stolen token alone is useless. Raw platform responses are never stored — only the three filtered fields above.
 

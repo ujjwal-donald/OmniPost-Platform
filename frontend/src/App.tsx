@@ -1,4 +1,4 @@
-import { lazy, Suspense, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useRef, type ReactNode } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router";
 
 import { AppShell } from "@/app/AppShell";
@@ -7,6 +7,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/lib/auth";
 import { WorkspaceProvider } from "@/lib/workspace";
 import { LoginPage } from "@/pages/auth/LoginPage";
+import { ForgotPasswordPage } from "@/pages/auth/ForgotPasswordPage";
 import { RegisterPage } from "@/pages/auth/RegisterPage";
 
 // Each screen is its own chunk: the sign-in page doesn't download Post Studio.
@@ -21,6 +22,8 @@ const SettingsPage = lazy(() => import("@/pages/SettingsPage").then((m) => ({ de
 const SetPasswordPage = lazy(() => import("@/pages/auth/SetPasswordPage").then((m) => ({ default: m.SetPasswordPage })));
 // The client approval page is public and tiny: its own chunk.
 const ClientApprovalPage = lazy(() => import("@/pages/ClientApprovalPage").then((m) => ({ default: m.ClientApprovalPage })));
+const EmailStopPage = lazy(() => import("@/pages/EmailStopPage").then((m) => ({ default: m.EmailStopPage })));
+const VerifyCertificatePage = lazy(() => import("@/pages/VerifyCertificatePage").then((m) => ({ default: m.VerifyCertificatePage })));
 // The staff console is its own chunk: customers never download it.
 const AdminRoutes = lazy(() => import("@/admin/AdminRoutes"));
 
@@ -69,10 +72,20 @@ function RequireStaff({ children }: { children: ReactNode }) {
 
 /** A screen inside the app shell: a crash shows a message there, the navigation keeps working. */
 function Page({ children }: { children: ReactNode }) {
-  const { pathname } = useLocation();
+  const location = useLocation();
   // Keyed by path: navigating away from a crashed screen clears the error.
+  // A navigation carrying { keepScreenFrom: <the path it left> } keeps the
+  // screen mounted: Post Studio uses it when a new post gets its id, so the
+  // editor (and what the user is typing) stays put instead of remounting.
+  // Only honoured when we really came from that path (not on a later Back).
+  const previous = useRef(location.pathname);
+  const keepFrom = (location.state as { keepScreenFrom?: string } | null)?.keepScreenFrom;
+  const key = keepFrom && keepFrom === previous.current ? previous.current : location.pathname;
+  useEffect(() => {
+    previous.current = key;
+  }, [key]);
   return (
-    <ErrorBoundary key={pathname}>
+    <ErrorBoundary key={key}>
       <Suspense fallback={<PageLoading />}>{children}</Suspense>
     </ErrorBoundary>
   );
@@ -86,15 +99,22 @@ export default function App() {
     <Routes>
       <Route path="/login" element={<GuestOnly><LoginPage /></GuestOnly>} />
       <Route path="/register" element={<GuestOnly><RegisterPage /></GuestOnly>} />
+      <Route path="/forgot-password" element={<GuestOnly><ForgotPasswordPage /></GuestOnly>} />
       {/* Setup links from the staff console point here; open to anyone holding a link. */}
       <Route path="/set-password" element={<Suspense fallback={<FullPageLoading />}><SetPasswordPage /></Suspense>} />
       {/* Client approval links (/a#<token>): no sign-in, the token stays in the fragment. */}
       <Route path="/a" element={<Suspense fallback={<FullPageLoading />}><ClientApprovalPage /></Suspense>} />
+      {/* Public: anyone holding a certificate number can check it (no account). */}
+      {/* Public: a client stops reminder emails from the link in one of them. */}
+      <Route path="/email/stop" element={<Suspense fallback={<FullPageLoading />}><EmailStopPage /></Suspense>} />
+      <Route path="/verify" element={<Suspense fallback={<FullPageLoading />}><VerifyCertificatePage /></Suspense>} />
+      <Route path="/verify/:id" element={<Suspense fallback={<FullPageLoading />}><VerifyCertificatePage /></Suspense>} />
       <Route path="/admin/*" element={<RequireStaff><Suspense fallback={<FullPageLoading />}><AdminRoutes /></Suspense></RequireStaff>} />
       <Route element={<RequireAuth><AppShell /></RequireAuth>}>
         <Route index element={page(<HomePage />)} />
         <Route path="posts" element={page(<PostsPage />)} />
-        <Route path="posts/new" element={page(<PostStudioPage />)} />
+        {/* One route for new and existing posts ("/posts/new" is id "new"), so a
+            new post getting its id does not swap the screen out. */}
         <Route path="posts/:id" element={page(<PostStudioPage />)} />
         <Route path="calendar" element={page(<CalendarPage />)} />
         <Route path="templates" element={page(<TemplatesPage />)} />

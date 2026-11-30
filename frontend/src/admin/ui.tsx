@@ -4,6 +4,7 @@ import { createContext, Fragment, useContext, useEffect, useId, type ReactNode }
 import { Link } from "react-router";
 
 import { ApiError } from "@/lib/api";
+import { PRODUCT_NAME } from "@/lib/product";
 
 import { useWorkspaceNames, type AuditRow } from "./api";
 
@@ -44,15 +45,31 @@ export function useCrumbs(crumbs: Crumb[]) {
   useEffect(() => {
     set(JSON.parse(key) as Crumb[]);
     const last = (JSON.parse(key) as Crumb[]).at(-1)?.[0];
-    document.title = last ? `${last}, OmniPost staff console` : "OmniPost staff console";
+    document.title = last ? `${last}, ${PRODUCT_NAME} staff console` : `${PRODUCT_NAME} staff console`;
   }, [key, set]);
 }
 
-export function PageHead({ title, lede, actions, meta }: { title: string; lede?: ReactNode; actions?: ReactNode; meta?: ReactNode }) {
+export function PageHead({
+  title,
+  accent,
+  lede,
+  actions,
+  meta,
+}: {
+  title: string;
+  /** An italic word after the title, as in the customer app: "Plans and limits · Product". */
+  accent?: string;
+  lede?: ReactNode;
+  actions?: ReactNode;
+  meta?: ReactNode;
+}) {
   return (
     <div className="head">
       <div className="head__text">
-        <h1>{title}</h1>
+        <h1>
+          {title}
+          {accent && <em> · {accent}</em>}
+        </h1>
         {lede && <p>{lede}</p>}
         {meta && <div className="head__meta">{meta}</div>}
       </div>

@@ -67,7 +67,7 @@ app/
 |---|---|---|
 | Facebook Page | text + single image | needs Meta app review for live pages |
 | Instagram Business | single image | **requires S3 storage** (Meta fetches by URL) + container polling |
-| LinkedIn | text only | image upload (registerUpload flow) is Phase 2 |
+| LinkedIn | text, one photo, or 2–20 photos (JPG, PNG, GIF) | video; connect flow still pending (mock accounts only) |
 
 Mock mode (`/social/.../connect/mock` + mock tokens) enables full end-to-end
 demos without platform credentials — it is disabled in production builds.
