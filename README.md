@@ -27,27 +27,34 @@
 
 | Area | Capability |
 |---|---|
-| **Accounts & teams** | Sign-in with secure sessions, workspaces, owner / admin / member roles, per-user light or dark theme |
+| **Accounts & teams** | Sign-in with secure sessions, workspaces, owner / admin / member roles, forgot password, per-user light or dark theme |
 | **Brands** | Brand profiles: industry, audience, tone of voice, language, guidelines, logo |
 | **Content** | Posts with caption, hashtags, call-to-action and per-platform wording; 16 Smart Templates; image and video upload with carousel ordering |
-| **Approval** | Submit → approve / reject → publish. Every approval is tied to a fingerprint of the exact content, so nothing changes after approval without a new review |
-| **Publishing** | Schedule or publish now to several accounts at once, per-account status, automatic retry of temporary failures, protection against duplicate posts, content calendar |
+| **Approval** | Submit → approve / reject → publish, including approval by a client through a link without signing in. Every approval is tied to a fingerprint of the content. Deadlines with reminders and escalation; certificates with a public page to check them |
+| **Publishing** | Schedule or publish now to several accounts at once, per-account status, automatic retry of temporary failures, protection against duplicate posts, alerts for failed posts, content calendar. LinkedIn posts with one photo or 2–20 photos; one photo on Facebook and Instagram |
 | **Connections** | Facebook Pages and Instagram business accounts via Meta login; warnings before access expires |
 | **Trust** | Strict separation between customers, encrypted platform credentials, full audit trail, usage logging for future billing |
+| **Staff console** | Customers, plans, per-customer features, usage, templates and platform settings at `/admin` |
 
 ## Project status
+
+As of 30 November 2026.
 
 | Area | Status |
 |---|---|
 | Backend — Phase 1 | ✅ Complete |
-| Database — 13 tables, 3 migrations | ✅ Complete |
-| Automated tests — 66 | ✅ Passing |
-| Web app | 🟡 In progress (separate repository until review) |
+| Database — 27 tables, 11 migrations | ✅ Complete |
+| Automated backend tests — 267 | ✅ Passing |
+| Browser tests — Chrome, Firefox, Safari's engine, Android and iPhone screens | ✅ Passing (run outside this repository's CI) |
+| Web app and staff console | ✅ Phase 1 screens complete (`frontend/`) |
 | Live Facebook / Instagram publishing check | 🟡 Waiting on Meta developer app access |
+| LinkedIn posts with photos | 🟡 Built and tested with test accounts; not yet run against real LinkedIn |
+| LinkedIn connect flow | 🟡 Depends on LinkedIn developer app approval |
+| Email delivery | 🟡 Built; no email provider connected yet |
 | Hosted review environment | ⏳ Planned |
 | AI content generation | ⏳ Phase 2 |
 
-Details: [docs/04_progress_and_roadmap.md](docs/04_progress_and_roadmap.md)
+Details as of 7 November: [docs/04_progress_and_roadmap.md](docs/04_progress_and_roadmap.md)
 
 ## Tech stack
 
@@ -135,7 +142,9 @@ python -m pytest -m "not integration"   # unit tests, no database needed
 python -m pytest tests/integration      # database tests; needs PostgreSQL and Redis running
 ```
 
-Every push and pull request runs both suites in GitHub Actions against PostgreSQL 16 and Redis 7.
+Browser tests (Playwright) live in `frontend/e2e`; run them with `npm run test:e2e` from `frontend/`.
+
+Every push to `main` and every pull request runs both backend suites in GitHub Actions against PostgreSQL 16 and Redis 7.
 
 ## Documentation
 
@@ -150,7 +159,7 @@ Every push and pull request runs both suites in GitHub Actions against PostgreSQ
 
 ## Roadmap
 
-**Phase 1 (MVP), remaining:** web app, live Meta publishing check, LinkedIn connect flow (subject to LinkedIn app approval), hosted review environment, end-to-end review and sign-off.
+**Phase 1 (MVP), remaining:** live Meta publishing check, LinkedIn connect flow (subject to LinkedIn app approval) and a first check of photo posts against real LinkedIn, email provider, hosted review environment, end-to-end review and sign-off.
 
 **Phase 2 and later:** AI-generated captions, hashtags and images (always through the approval workflow), Instagram carousels / Reels / Stories, team administration, multi-level approvals, analytics, billing, production hardening.
 
