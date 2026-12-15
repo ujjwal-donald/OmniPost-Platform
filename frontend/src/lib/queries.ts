@@ -101,16 +101,49 @@ export const PLATFORM_FEATURE: Record<string, string> = {
 
 /** Can this workspace post to `platform` right now? undefined while unknown. */
 export function platformEnabled(features: WorkspaceFeatures | undefined, platform: string): boolean | undefined {
-  if (!features) return undefined;
   const key = PLATFORM_FEATURE[platform];
-  if (!key) return true;
+  return key ? featureEnabled(features, key) : true;
+}
+
+/** Is a plan feature on for this workspace? undefined while the plan is loading. */
+export function featureEnabled(features: WorkspaceFeatures | undefined, key: string): boolean | undefined {
+  if (!features) return undefined;
   return features.features.find((f) => f.key === key)?.enabled ?? false;
 }
 
-export function useTemplates(filters: { industry?: string; category?: string; search?: string } = {}) {
+/**
+ * True only once the plan is known and `key` is off for this workspace, so
+ * nothing disappears and comes back while the plan loads. Display only: the
+ * API refuses the action either way (keys: backend app/core/features.py).
+ */
+export function useFeatureOff(key: string): boolean {
+  return featureEnabled(useFeatures().data, key) === false;
+}
+
+export type AiAllowance = Schemas["AIAllowance"];
+
+/** Can AI writing be used in this workspace now, and how much of the month is left. */
+export function useAiAllowance() {
+  const { workspace } = useWorkspace();
   return useQuery({
-    queryKey: ["templates", filters],
-    queryFn: () => api<TemplateList>("/templates", { query: filters }),
+    queryKey: ["ai-allowance", workspace?.id],
+    queryFn: () => api<AiAllowance>(`/workspaces/${workspace!.id}/ai/allowance`),
+    enabled: !!workspace,
+    staleTime: 60_000,
+  });
+}
+
+/** Smart Templates, as this workspace's plan allows them (not asked for when they are off). */
+export function useTemplates(
+  filters: { industry?: string; category?: string; search?: string } = {},
+  { enabled = true }: { enabled?: boolean } = {},
+) {
+  const { workspace } = useWorkspace();
+  const off = useFeatureOff("caption_templates");
+  return useQuery({
+    queryKey: ["templates", workspace?.id, filters],
+    queryFn: () => api<TemplateList>("/templates", { query: { ...filters, workspace_id: workspace!.id } }),
+    enabled: !!workspace && !off && enabled,
     staleTime: 5 * 60_000,
   });
 }

@@ -21,8 +21,10 @@ import hashlib
 import hmac
 import html
 import logging
+import re
 import smtplib
 import ssl
+import unicodedata
 from dataclasses import dataclass
 from email.message import EmailMessage
 from email.utils import formataddr
@@ -40,6 +42,55 @@ MAX_ATTEMPTS = 3
 SENT: list["Outgoing"] = []   # the "memory" backend (tests)
 
 
+# ── Words people typed ─────────────────────────────────────────────────
+# Names, brands and post titles come from customers, and anyone can sign up.
+# In an email from us they must never become a link (a fake site in our name)
+# or break the message. Mail apps turn web addresses into links by
+# themselves, also in the plain-text part, so leaving out <a> is not enough.
+REMOVED = "[link removed]"
+NAME_MAX = 80
+TITLE_MAX = 120
+HEADLINE_MAX = 300
+SUBJECT_MAX = 150
+_ZWSP = "\u200b"
+_JOINERS = "\u200c\u200d"        # needed to write Indian languages and some emoji
+# A scheme ("http://", also with full-width : and /), www. or an email address.
+# A handle ("@auracoffee") stays: nothing comes before its @.
+_ADDRESS = re.compile(r"[/\\\uff0f]{2}|[:\uff1a][/\\\uff0f]|[\w.+-][@\uff20]|\bwww[.\uff0e\u3002\uff61]", re.IGNORECASE)
+# A dot between two characters of one word: a domain such as "evil.com". Not
+# the dot in a number or price ("2.5%", "Rs.500/-"): after it come only digits,
+# then the end of the word or a sign. "99.co" and "go.4.in" are domains.
+_INNER_DOT = re.compile(r"(?<=[^\s.])([.\uff0e\u3002\uff61])(?=[^\s.])(?![0-9]+(?:[^\w.]|$))")
+
+
+def clean(value: str | None, *, limit: int = NAME_MAX, subject: bool = False) -> str:
+    """Typed text made safe for an email: one line, no hidden or control
+    characters, no web or email addresses. A name that looks like a website
+    ("Booking.com") still reads the same: an invisible space after the dot
+    stops mail apps from linking it (not in subjects, which are never linked)."""
+    kept = []
+    for ch in value or "":
+        category = unicodedata.category(ch)
+        if ch.isspace() or category in ("Zl", "Zp") or (category == "Cc"):
+            kept.append(" ")
+        elif category in ("Cf", "Cs", "Co", "Cn") and ch not in _JOINERS and not _is_tag(ch):
+            continue
+        else:
+            kept.append(ch)
+    words = [REMOVED if _ADDRESS.search(w) else w for w in "".join(kept).split()]
+    text = " ".join(words)
+    if len(text) > limit:
+        text = text[: limit - 1].rstrip() + "…"
+    if subject:
+        return text
+    return _INNER_DOT.sub(r"\1" + _ZWSP, text)
+
+
+def _is_tag(ch: str) -> bool:
+    """Flag-emoji tag characters (England, Scotland, Wales)."""
+    return 0xE0020 <= ord(ch) <= 0xE007F
+
+
 @dataclass(frozen=True)
 class Recipient:
     email: str
@@ -47,7 +98,8 @@ class Recipient:
 
     @property
     def first_name(self) -> str:
-        return (self.name or "").split(" ")[0] or "there"
+        first = clean(self.name).split(" ")[0]
+        return first if first and not first.startswith("[") else "there"
 
 
 @dataclass(frozen=True)
@@ -88,16 +140,18 @@ def contact_can_be_emailed(contact: BrandContact | None) -> bool:
 
 # ── Queueing ───────────────────────────────────────────────────────────
 def queue(db, *, kind: str, to: Recipient, subject: str, text: str, workspace_id: UUID | None = None,
-          post_id: UUID | None = None, reply_to: str | None = None) -> None:
+          post_id: UUID | None = None, reply_to: str | None = None) -> EmailOutbox | None:
     """Add one email to the caller's transaction (sync or async session:
     it only calls add). Nothing is queued when this server has email off."""
     if not settings.email_enabled:
-        return
-    db.add(EmailOutbox(
+        return None
+    row = EmailOutbox(
         workspace_id=workspace_id, post_id=post_id, kind=kind, to_email=to.email.strip().lower(),
-        to_name=(to.name or None) and to.name[:120], reply_to=reply_to, subject=subject[:255],
+        to_name=_header(to.name, 120) or None, reply_to=reply_to, subject=subject[:255],
         body_encrypted=encrypt_token(text), status=EmailStatus.QUEUED, attempts=0,
-    ))
+    )
+    db.add(row)
+    return row
 
 
 def kick() -> None:
@@ -117,23 +171,25 @@ def post_url(post_id) -> str:
 
 
 def _signature(workspace_name: str | None) -> str:
-    where = f" in {workspace_name}" if workspace_name else ""
+    where = f" in {clean(workspace_name)}" if workspace_name else ""
     return (f"You get these emails because you approve posts{where} on {settings.PRODUCT_NAME}. "
             f"Turn them off in Settings: {settings.FRONTEND_URL.rstrip('/')}/settings")
 
 
 def approval_email(*, to: Recipient, headline: str, post_id, workspace_name: str | None) -> tuple[str, str]:
     """Subject and body for a manager: the bell message plus a link."""
-    text = (f"Hi {to.first_name},\n\n{headline}\n\nOpen the post: {post_url(post_id)}\n\n"
-            f"{_signature(workspace_name)}")
-    return headline[:150], text
+    text = (f"Hi {to.first_name},\n\n{clean(headline, limit=HEADLINE_MAX)}\n\n"
+            f"Open the post: {post_url(post_id)}\n\n{_signature(workspace_name)}")
+    return clean(headline, limit=SUBJECT_MAX, subject=True), text
 
 
 def client_reminder_email(*, to: Recipient, agency: str, brand: str, post_title: str, when: str,
                           overdue: bool, sent_by: str | None, sent_on: str | None, stop_url: str) -> tuple[str, str]:
     """A reminder to a client. The link itself is not repeated: only its
     fingerprint is stored, so we point to the message that carried it."""
-    subject = f"Reminder: a post for {brand} is waiting for your approval"
+    subject = f"Reminder: a post for {clean(brand, subject=True)} is waiting for your approval"
+    agency, brand, sent_by = clean(agency), clean(brand), clean(sent_by)
+    post_title = clean(post_title, limit=TITLE_MAX)
     deadline = f"It was needed by {when}." if overdue else f"It's needed by {when}."
     link = (f"Please use the approval link {sent_by or agency} sent you{f' on {sent_on}' if sent_on else ''}."
             " If you can't find it, reply to this email and they'll send it again.")
@@ -150,6 +206,22 @@ def password_reset_email(*, to: Recipient, link: str, hours: int) -> tuple[str, 
             f"{settings.PRODUCT_NAME}. To choose a new password, open this link:\n\n{link}\n\n"
             f"It works once, for {hours} hours. If you didn't ask for this, ignore this email: "
             "your password stays as it is.")
+    return subject, text
+
+
+def team_invitation_email(*, to: Recipient, inviter: str, team: str, role: str, link: str,
+                          hours: int) -> tuple[str, str]:
+    """Goes to people who may never have heard of us: say who is asking, and
+    that doing nothing is fine."""
+    who = {"admin": "a manager: you can write, check and approve posts",
+           "member": "a member: you can write posts and send them for approval"}[role]
+    lasts = f"{hours // 24} days" if hours % 24 == 0 and hours > 24 else f"{hours} hours"
+    subject = f"{clean(inviter, limit=60, subject=True)} invited you to {clean(team, limit=60, subject=True)}"
+    text = (f"Hi {to.first_name},\n\n{clean(inviter)} invited you to join {clean(team)} on "
+            f"{settings.PRODUCT_NAME} as {who}.\n\nSee the invitation: {link}\n\n"
+            f"The link works once, for {lasts}, and is only for you: please don't forward it. "
+            "If you don't know this team, ignore this email and nothing happens. "
+            "You can also decline, or stop all invitations, on that page.")
     return subject, text
 
 
@@ -180,28 +252,43 @@ def read_opt_out_token(token: str) -> UUID | None:
 
 
 # ── Delivery ───────────────────────────────────────────────────────────
+def _is_our_url(word: str) -> bool:
+    """Only addresses of this app become links. The "/" matters: without it
+    "https://our.app.evil.com" and "https://our.app@evil.com" would pass."""
+    return word.startswith(settings.FRONTEND_URL.rstrip("/") + "/") and not set(word) & set("\"'<>\\")
+
+
 def _as_html(text: str) -> str:
-    """The same words as simple HTML: paragraphs, and links you can tap."""
+    """The same words as simple HTML: paragraphs, and our own links to tap."""
     paragraphs = []
     for block in text.split("\n\n"):
-        escaped = html.escape(block).replace("\n", "<br>")
-        words = [f'<a href="{w}">{w}</a>' if w.startswith(("http://", "https://")) else w
-                 for w in escaped.split(" ")]
-        paragraphs.append(f"<p style=\"margin:0 0 14px\">{' '.join(words)}</p>")
+        lines = []
+        for line in block.split("\n"):
+            lines.append(" ".join(
+                f'<a href="{html.escape(w)}">{html.escape(w)}</a>' if _is_our_url(w) else html.escape(w)
+                for w in line.split(" ")))
+        paragraphs.append(f"<p style=\"margin:0 0 14px\">{'<br>'.join(lines)}</p>")
     return ("<div style=\"font-family:system-ui,-apple-system,Segoe UI,sans-serif;font-size:15px;"
             f"line-height:1.5;color:#1a2030;max-width:560px\">{''.join(paragraphs)}</div>")
+
+
+def _header(value: str | None, limit: int = 255) -> str:
+    """One line, whatever was stored: a line break would make the email
+    impossible to send. Applied when sending too, for rows queued earlier."""
+    return clean(value, limit=limit, subject=True)
 
 
 def build_message(out: Outgoing) -> EmailMessage:
     message = EmailMessage()
     message["From"] = formataddr((settings.PRODUCT_NAME, settings.EMAIL_FROM_ADDRESS or "no-reply@localhost"))
-    message["To"] = formataddr((out.to_name or "", out.to_email))
-    message["Subject"] = out.subject
+    message["To"] = formataddr((_header(out.to_name, 120), out.to_email))
+    message["Subject"] = _header(out.subject)
     if out.reply_to:
         message["Reply-To"] = out.reply_to
     message["Auto-Submitted"] = "auto-generated"   # so vacation responders stay quiet
-    message.set_content(out.text)
-    message.add_alternative(_as_html(out.text), subtype="html")
+    text = out.text.encode("utf-8", "replace").decode("utf-8")   # half a character can't be sent
+    message.set_content(text)
+    message.add_alternative(_as_html(text), subtype="html")
     return message
 
 

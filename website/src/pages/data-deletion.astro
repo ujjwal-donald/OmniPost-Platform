@@ -1,0 +1,41 @@
+---
+import Legal from '../layouts/Legal.astro';
+import { site } from '../site';
+---
+<Legal title="Data Deletion" description={`How to delete your ${site.name} account and data, and disconnect Facebook, Instagram or LinkedIn.`}>
+<p id="code-note" class="note" hidden>We have received your deletion request. Your confirmation code is <strong id="code"></strong>. Keep it if you want to ask us about the request.</p>
+
+<p>You can remove your data from {site.name} at any time. This page explains how, including what happens to data we received from Facebook, Instagram and LinkedIn.</p>
+
+<h2>Disconnect a social account</h2>
+<ol>
+<li>Sign in at <a href={site.loginUrl}>{site.loginUrl.replace(/^https?:\/\//, '')}</a>.</li>
+<li>Open <strong>Accounts</strong>.</li>
+<li>Choose the account and select <strong>Disconnect</strong>.</li>
+</ol>
+<p>Once disconnected, we stop using that account straight away: nothing more is published to it. You can also remove our access from the platform's own settings (for Facebook: Settings → Business integrations). To have the stored account details erased as well, use the request below.</p>
+
+<h2>Delete your account and all your data</h2>
+<p>Email <a href={`mailto:${site.email}`}>{site.email}</a> from the address you signed up with, with the subject "Delete my account". We will confirm the request and delete your account, the workspaces you own, posts, media, client contacts and the stored keys of connected accounts within 30 days.</p>
+<p>We may keep a small amount of data where the law requires it, and approval certificates that another workspace relies on, reduced to the minimum details.</p>
+
+<h2>Data from Meta (Facebook and Instagram)</h2>
+<p>If you remove {site.name} from your Facebook settings, Meta tells us and we stop using the accounts you connected through it. If you also asked Meta to delete your data, you will be sent to this page with a confirmation code, and we will erase what we received from Meta for you within 30 days.</p>
+
+<h2>Questions</h2>
+<p>Contact our grievance officer, {site.grievanceOfficer}, at <a href={`mailto:${site.grievanceEmail}`}>{site.grievanceEmail}</a>.</p>
+</Legal>
+
+<script>
+{
+  const code = new URLSearchParams(location.search).get('code');
+  if (code && /^[a-f0-9]{8,64}$/i.test(code)) {
+    const note = document.getElementById('code-note');
+    const el = document.getElementById('code');
+    if (note && el) {
+      el.textContent = code;
+      note.hidden = false;
+    }
+  }
+}
+</script>

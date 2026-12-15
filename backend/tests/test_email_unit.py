@@ -18,9 +18,10 @@ def test_opt_out_token_round_trip_and_tampering():
 
 
 def test_html_version_escapes_and_links():
-    html = mailer._as_html('Hi <b>Sam</b>,\n\nOpen https://example.com/posts/1 now & "soon"')
+    own = mailer.settings.FRONTEND_URL.rstrip("/")
+    html = mailer._as_html(f'Hi <b>Sam</b>,\n\nOpen {own}/posts/1 now & "soon"')
     assert "<b>Sam</b>" not in html and "&lt;b&gt;Sam&lt;/b&gt;" in html
-    assert '<a href="https://example.com/posts/1">https://example.com/posts/1</a>' in html
+    assert f'<a href="{own}/posts/1">{own}/posts/1</a>' in html
     assert "&amp;" in html and html.count("<p") == 2
 
 

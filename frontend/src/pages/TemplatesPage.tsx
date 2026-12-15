@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 
 import { BrandPickerDialog } from "@/components/BrandPicker";
-import { EmptyState, LoadError, PageHeader } from "@/components/common";
+import { EmptyState, LoadError, NotInPlan, PageHeader } from "@/components/common";
 import { BentoGrid, Tile } from "@/components/Tile";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -10,7 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import type { Brand } from "@/lib/api";
 import { humanize } from "@/lib/format";
-import { useTemplates, type Template } from "@/lib/queries";
+import { useFeatureOff, useTemplates, type Template } from "@/lib/queries";
 import { ALL_BRANDS, useWorkspace } from "@/lib/workspace";
 
 import { fillTemplate, placeholdersOf } from "./posts/TemplateDialogs";
@@ -35,6 +35,7 @@ export function TemplatesPage() {
   );
   const templates = useTemplates(filters);
   const all = useTemplates({});
+  const off = useFeatureOff("caption_templates");
   const industries = all.data?.industries ?? [];
   const categories = all.data?.categories ?? [];
 
@@ -52,8 +53,21 @@ export function TemplatesPage() {
     else if (brands.length > 1) setChoosingFor(t);
   }
 
+  if (off) {
+    return (
+      <BentoGrid>
+        <div className="md:col-span-12">
+          <PageHeader eyebrow="Ready-made captions you fill in for your brand" title="Smart Templates" accent="Ideas" />
+        </div>
+        <Tile className="md:col-span-12">
+          <NotInPlan what="Smart Templates" />
+        </Tile>
+      </BentoGrid>
+    );
+  }
+
   return (
-    <BentoGrid>
+    <BentoGrid className="stagger">
       <div className="md:col-span-12">
         <PageHeader eyebrow="Ready-made captions you fill in for your brand" title="Smart Templates" accent="Ideas" />
       </div>

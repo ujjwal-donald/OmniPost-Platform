@@ -19,7 +19,7 @@ import {
   Sun,
   type LucideIcon,
 } from "lucide-react";
-import type { ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Link, NavLink, Outlet, useLocation, useMatch } from "react-router";
 
 import {
@@ -37,7 +37,7 @@ import { accountHealth } from "@/lib/accountHealth";
 import { useAuth } from "@/lib/auth";
 import { brandStyle, initials } from "@/lib/brandColor";
 import { ROLE_LABEL } from "@/lib/format";
-import { platformEnabled, useAccounts, useFeatures, useMyRole, useWorkspacePosts } from "@/lib/queries";
+import { platformEnabled, useAccounts, useFeatureOff, useFeatures, useMyRole, useWorkspacePosts } from "@/lib/queries";
 import { useTheme, type Theme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 import { ALL_BRANDS, useWorkspace } from "@/lib/workspace";
@@ -58,6 +58,21 @@ const NAV: NavItem[] = [
 const SETTINGS: NavItem = { to: "/settings", label: "Settings", icon: Settings2 };
 const PHONE_BAR = [NAV[0]!, NAV[1]!, NAV[2]!, NAV[4]!];
 const PHONE_MORE = [NAV[3]!, NAV[5]!, SETTINGS];
+
+/**
+ * Initials on an avatar or tile, drawn by CSS: decorative, since the button
+ * they sit in is named in full ("Account menu for Asha Rao"). As real text
+ * they would be part of the visible label but missing from that name.
+ */
+function Initials({ text }: { text: string }) {
+  return <span aria-hidden="true" data-initials={text} className="after:content-[attr(data-initials)]" />;
+}
+
+/** Sections the workspace's plan doesn't include are left out of every menu. */
+function usePlanNav(): <T extends { to: string }>(items: T[]) => T[] {
+  const templatesOff = useFeatureOff("caption_templates");
+  return (items) => items.filter((item) => !(templatesOff && item.to === "/templates"));
+}
 
 const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
 const railButton = cn(
@@ -101,7 +116,7 @@ function AccountMenu({ side, wide = false }: { side: "right" | "bottom"; wide?: 
   const role = useMyRole();
   const avatar = (
     <span className="grid size-9 shrink-0 place-items-center rounded-full bg-primary text-xs font-medium text-primary-foreground">
-      {initials(user?.full_name) || "?"}
+      <Initials text={initials(user?.full_name) || "?"} />
     </span>
   );
   return (
@@ -111,13 +126,14 @@ function AccountMenu({ side, wide = false }: { side: "right" | "bottom"; wide?: 
           wide ? "flex min-h-12 min-w-0 flex-1 items-center gap-3 rounded-xl px-2 text-left hover:bg-surface-hover" : "rounded-full",
           focusRing,
         )}
-        aria-label={`Account menu for ${user?.full_name ?? "you"}`}
+        aria-label={wide ? undefined : `Account menu for ${user?.full_name ?? "you"}`}
       >
         {avatar}
         {wide && (
           <span className="flex min-w-0 flex-col leading-tight">
             <span className="truncate text-sm font-semibold">{user?.full_name}</span>
             <span className="truncate text-xs text-muted-foreground">{role ? ROLE_LABEL[role] : " "}</span>
+            <span className="sr-only">, account menu</span>
           </span>
         )}
       </DropdownMenuTrigger>
@@ -159,11 +175,12 @@ function AccountMenu({ side, wide = false }: { side: "right" | "bottom"; wide?: 
 function BrandMenu({ side, compact = false, wide = false }: { side: "right" | "bottom"; compact?: boolean; wide?: boolean }) {
   const { brands, brandId, setBrandId } = useWorkspace();
   const current = brands.find((b) => b.id === brandId);
-  const tile = current ? initials(current.name) : <LayoutGrid className="size-[18px]" strokeWidth={1.5} aria-hidden="true" />;
+  const tile = current ? <Initials text={initials(current.name)} /> : <LayoutGrid className="size-[18px]" strokeWidth={1.5} aria-hidden="true" />;
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        aria-label={current ? `Showing ${current.name}. Switch brand` : "Showing all brands. Switch brand"}
+        // The wide button shows "Brand" and the brand's name, so its name comes from that text.
+        aria-label={wide ? undefined : current ? `Showing ${current.name}. Switch brand` : "Showing all brands. Switch brand"}
         style={current && !wide ? brandStyle(current) : undefined}
         className={cn(
           wide
@@ -193,6 +210,7 @@ function BrandMenu({ side, compact = false, wide = false }: { side: "right" | "b
               </span>
               <span className="truncate font-semibold">{current?.name ?? "All brands"}</span>
             </span>
+            <span className="sr-only">. Switch brand</span>
             <ChevronsUpDown className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
           </>
         ) : (
@@ -285,18 +303,17 @@ function SidebarWorkspace() {
   );
   if (workspaces.length <= 1) {
     return (
-      <Link to="/" aria-label={`${PRODUCT_NAME} home`} className={cn("flex rounded-xl px-1 py-1 no-underline", focusRing)}>
+      <Link to="/" className={cn("flex rounded-xl px-1 py-1 no-underline", focusRing)}>
         {body}
+        <span className="sr-only">, home</span>
       </Link>
     );
   }
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger
-        aria-label={`Workspace: ${workspace?.name ?? ""}. Switch workspace`}
-        className={cn("flex items-center gap-2 rounded-xl px-1 py-1 hover:bg-surface-hover", focusRing)}
-      >
+      <DropdownMenuTrigger className={cn("flex items-center gap-2 rounded-xl px-1 py-1 hover:bg-surface-hover", focusRing)}>
         {body}
+        <span className="sr-only">. Switch workspace</span>
         <ChevronsUpDown className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
       </DropdownMenuTrigger>
       <WorkspaceMenuContent side="right" />
@@ -324,14 +341,19 @@ function SideLink({ item }: { item: SideItem }) {
       to={item.to}
       aria-current={item.active ? "page" : undefined}
       className={cn(
-        "flex min-h-11 items-center gap-3 rounded-xl px-3.5 text-[15px] no-underline transition-colors duration-150",
+        // The indigo pill behind the active item is drawn once by the Sidebar and slides between items.
+        "group relative z-[1] flex min-h-11 items-center gap-3 rounded-xl px-3.5 text-[15px] no-underline transition-colors duration-(--dur-base)",
         item.active
-          ? "btn-depth font-semibold text-primary-foreground"
+          ? "font-semibold text-primary-foreground"
           : "font-medium text-secondary-foreground hover:bg-surface-hover hover:text-foreground",
         focusRing,
       )}
     >
-      <Icon className="size-[19px] shrink-0" strokeWidth={1.75} aria-hidden="true" />
+      <Icon
+        className={cn("size-[19px] shrink-0 transition-transform duration-(--dur-base) ease-(--ease-out)", !item.active && "group-hover:translate-x-0.5")}
+        strokeWidth={1.75}
+        aria-hidden="true"
+      />
       <span className="flex-1 truncate">{item.label}</span>
       {item.badge}
     </Link>
@@ -356,6 +378,34 @@ function Count({ children, label, active, tone }: { children: ReactNode; label: 
   );
 }
 
+/**
+ * Where the active link sits inside `nav`, measured after each navigation (and on resize),
+ * so the indigo pill can slide to it. `animate` stays off until the first position is
+ * drawn: on page load the pill appears in place instead of sliding in from the top.
+ */
+function useActivePill(nav: RefObject<HTMLElement | null>, activeKey: string) {
+  const [box, setBox] = useState<{ top: number; height: number } | null>(null);
+  const [animate, setAnimate] = useState(false);
+  useLayoutEffect(() => {
+    const el = nav.current;
+    if (!el) return;
+    const measure = () => {
+      const active = el.querySelector<HTMLElement>('[aria-current="page"]');
+      setBox(active ? { top: active.offsetTop, height: active.offsetHeight } : null);
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [nav, activeKey]);
+  useEffect(() => {
+    if (!box || animate) return;
+    const id = requestAnimationFrame(() => setAnimate(true));
+    return () => cancelAnimationFrame(id);
+  }, [box, animate]);
+  return { box, animate };
+}
+
 /** Desktop sidebar (lg and up): every section labelled, counts where something needs you. */
 function Sidebar() {
   const { pathname, search } = useLocation();
@@ -363,6 +413,9 @@ function Sidebar() {
   const status = new URLSearchParams(search).get("status");
   const under = (p: string) => pathname === p || pathname.startsWith(`${p}/`);
   const approving = pathname === "/posts" && status === "pending_approval";
+  const navRef = useRef<HTMLElement>(null);
+  const pill = useActivePill(navRef, pathname + search);
+  const planNav = usePlanNav();
 
   const main: SideItem[] = [
     { to: "/", label: "Home", icon: House, active: pathname === "/" },
@@ -407,9 +460,19 @@ function Sidebar() {
     >
       <SidebarWorkspace />
       <BrandMenu side="right" wide />
-      <nav aria-label="Sections" className="flex flex-col gap-5">
+      <nav ref={navRef} aria-label="Sections" className="relative flex flex-col gap-5">
+        {pill.box && (
+          <span
+            aria-hidden="true"
+            className={cn(
+              "btn-depth pointer-events-none absolute inset-x-0 top-0 rounded-xl",
+              pill.animate && "transition-[transform,height] duration-(--dur-base) ease-(--ease-out)",
+            )}
+            style={{ transform: `translateY(${pill.box.top}px)`, height: pill.box.height }}
+          />
+        )}
         <div className="flex flex-col gap-1">
-          {main.map((item) => (
+          {planNav(main).map((item) => (
             <SideLink key={item.label} item={item} />
           ))}
         </div>
@@ -431,6 +494,7 @@ function Sidebar() {
 
 export function AppShell() {
   const { workspace } = useWorkspace();
+  const planNav = usePlanNav();
 
   return (
     <TooltipProvider>
@@ -446,7 +510,7 @@ export function AppShell() {
             <BrandMenu side="right" />
             <span aria-hidden="true" className="h-px w-8 bg-border" />
             <nav aria-label="Sections" className="flex flex-col items-center gap-1">
-              {NAV.map((item) => (
+              {planNav(NAV).map((item) => (
                 <RailLink key={item.to} item={item} />
               ))}
             </nav>
@@ -497,7 +561,7 @@ export function AppShell() {
               More
             </DropdownMenuTrigger>
             <DropdownMenuContent side="top" align="end" className="w-52">
-              {PHONE_MORE.map((item) => {
+              {planNav(PHONE_MORE).map((item) => {
                 const Icon = item.icon;
                 return (
                   <DropdownMenuItem key={item.to} asChild>

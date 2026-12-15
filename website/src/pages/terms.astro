@@ -1,0 +1,47 @@
+---
+import Legal from '../layouts/Legal.astro';
+import { site } from '../site';
+---
+<Legal title="Terms of Service" description={`The terms for using ${site.name}.`}>
+<p>These terms are an agreement between you and {site.company} ("we") for the use of {site.name}. By creating an account or using the service, you agree to them. If you use {site.name} for a business, you confirm you can accept these terms for it.</p>
+
+<h2>1. The service</h2>
+<p>{site.name} lets you create social media posts, send them for approval, and publish them to connected Facebook, Instagram and LinkedIn accounts. Features may change as we improve the product. During early access, some features may be limited or change without notice.</p>
+
+<h2>2. Your account</h2>
+<ul>
+<li>Give accurate details and keep your password safe. You are responsible for activity in your account and workspace.</li>
+<li>Workspace owners decide who joins their team and what each member can do.</li>
+<li>Tell us at {site.email} if you think someone has accessed your account without permission.</li>
+</ul>
+
+<h2>3. Your content</h2>
+<p>You own the posts, images, videos and other content you add. You give us permission to store, process and publish that content only to provide the service to you. You confirm you have the rights to everything you upload and publish, including any client material.</p>
+
+<h2>4. Social platforms</h2>
+<p>Publishing depends on Meta's and LinkedIn's own services and rules. When you connect an account, you must also follow those platforms' terms. We are not responsible for a platform's outages, changes or decisions, such as removing a post or limiting an account.</p>
+
+<h2>5. Approvals and certificates</h2>
+<p>Approval links, locked approvals and approval certificates record who approved which version and when. They are a helpful record, not legal advice and not a substitute for your own contract with your client.</p>
+
+<h2>6. Acceptable use</h2>
+<p>Do not use {site.name} to publish unlawful, misleading, hateful or infringing content, send spam, break into accounts or systems, or overload or reverse-engineer the service. We may suspend accounts that do.</p>
+
+<h2>7. Fees</h2>
+<p>{site.pricingNote}. If we introduce paid plans, we will tell you in advance and you can choose whether to continue.</p>
+
+<h2>8. Availability</h2>
+<p>We work hard to keep {site.name} running, but we do not promise it will always be available or error-free. We may carry out maintenance from time to time.</p>
+
+<h2>9. Ending your use</h2>
+<p>You can stop using the service and delete your account at any time (see <a href="/data-deletion">Data Deletion</a>). We may suspend or end access if these terms are seriously or repeatedly broken.</p>
+
+<h2>10. Liability</h2>
+<p>To the extent the law allows, we are not liable for indirect or consequential losses, such as lost profits or lost business, and our total liability for any claim is limited to the amount you paid us in the 12 months before it arose (or ₹1,000 if you paid nothing).</p>
+
+<h2>11. Law and disputes</h2>
+<p>These terms are governed by the laws of India. Courts in {site.city} have jurisdiction over any dispute.</p>
+
+<h2>12. Changes and contact</h2>
+<p>We may update these terms and will change the date above when we do. For important changes, we will email account holders. Questions: <a href={`mailto:${site.email}`}>{site.email}</a>.</p>
+</Legal>

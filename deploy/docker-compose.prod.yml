@@ -26,7 +26,10 @@ x-backend: &backend
     SECRET_KEY: ${SECRET_KEY:?set SECRET_KEY}
     FERNET_KEY: ${FERNET_KEY:?set FERNET_KEY}
     FRONTEND_URL: https://${DOMAIN:?set DOMAIN}
-    ALLOWED_ORIGINS: '["https://${DOMAIN}"]'
+    # The public website at the root domain: its contact form calls the API,
+    # and Meta's data-deletion status page lives there.
+    WEBSITE_URL: https://${SITE_DOMAIN:?set SITE_DOMAIN}
+    ALLOWED_ORIGINS: '["https://${DOMAIN}", "https://${SITE_DOMAIN}"]'
     META_APP_ID: ${META_APP_ID:-}
     META_APP_SECRET: ${META_APP_SECRET:-}
     META_REDIRECT_URI: https://${DOMAIN}/api/v1/social/callback/facebook
@@ -42,6 +45,7 @@ x-backend: &backend
     TRUSTED_PROXY_COUNT: "1"
     SENTRY_DSN: ${SENTRY_DSN:-}
     SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-production}
+    ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
   logging: &logging
     driver: json-file
     options: { max-size: "20m", max-file: "5" }
@@ -52,6 +56,7 @@ services:
     restart: unless-stopped
     environment:
       DOMAIN: ${DOMAIN}
+      SITE_DOMAIN: ${SITE_DOMAIN}
     ports:
       - "${HTTP_PORT:-80}:80"
       - "${HTTPS_PORT:-443}:443"
@@ -60,13 +65,39 @@ services:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data        # TLS certificates: keep this volume
       - caddy_config:/config
-    depends_on: [web]
+    depends_on: [web, website]
+    logging: *logging
+
+  # The public website: static pages at the root domain.
+  website:
+    build:
+      context: ../website
+      args:
+        SITE_URL: https://${SITE_DOMAIN}
+        PUBLIC_APP_URL: https://${DOMAIN}
+        PUBLIC_API_URL: https://${DOMAIN}/api/v1
+        PUBLIC_PRODUCT_NAME: ${PRODUCT_NAME:-}
+        PUBLIC_COMPANY_NAME: ${COMPANY_NAME:-}
+        PUBLIC_COMPANY_ADDRESS: ${COMPANY_ADDRESS:-}
+        PUBLIC_CONTACT_EMAIL: ${CONTACT_EMAIL:-}
+        PUBLIC_GRIEVANCE_OFFICER: ${GRIEVANCE_OFFICER:-}
+        PUBLIC_GRIEVANCE_EMAIL: ${GRIEVANCE_EMAIL:-}
+        PUBLIC_JURISDICTION_CITY: ${JURISDICTION_CITY:-}
+        PUBLIC_PRICING_NOTE: ${PRICING_NOTE:-}
+        PUBLIC_LEGAL_DRAFT: ${LEGAL_DRAFT:-true}
+    restart: unless-stopped
+    environment:
+      # The contact form calls the API there (Content-Security-Policy).
+      API_ORIGIN: https://${DOMAIN}
+    # No ports: only Caddy reaches it.
     logging: *logging
 
   web:
     build:
       context: ../frontend
       args:
+        VITE_WEBSITE_URL: https://${SITE_DOMAIN}
+        VITE_PRODUCT_NAME: ${PRODUCT_NAME:-}
         VITE_SENTRY_DSN: ${VITE_SENTRY_DSN:-}
         VITE_SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-production}
     restart: unless-stopped

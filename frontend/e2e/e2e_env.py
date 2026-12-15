@@ -59,6 +59,8 @@ def configure(create_database: bool = False):
     os.environ["ENVIRONMENT"] = "development"
     os.environ["DEBUG"] = "false"
     os.environ["EMAIL_BACKEND"] = "console"
+    # AI writing without a key or cost: obvious placeholder text (never in production).
+    os.environ["AI_PRACTICE_MODE"] = "true"
     os.environ["RATE_LIMIT_AUTH_ATTEMPTS"] = "100000"
     os.environ["RATE_LIMIT_WORKSPACE_PER_MINUTE"] = "100000"
     return sync_target

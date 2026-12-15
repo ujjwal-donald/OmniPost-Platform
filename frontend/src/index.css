@@ -75,6 +75,18 @@
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+/* ─────────────────────────────────────────────────────────────────────
+   MOTION — one curve (--ease-out), three speeds sized to what moves.
+   Owner-approved preview: docs/design/motion-preview/index.html.
+   Only transform and opacity move; nothing loops except loading states;
+   prefers-reduced-motion switches it all off (bottom of this file).
+   ───────────────────────────────────────────────────────────────────── */
+:root {
+  --dur-fast: 120ms;  /* hovers, presses */
+  --dur-base: 200ms;  /* menus, dialogs, rows */
+  --dur-slow: 320ms;  /* page and toast arrivals */
+}
+
 /* Light: the owner's palette on cool greys */
 :root {
   --radius: 0.625rem;        /* 10px: inputs, buttons */
@@ -199,7 +211,10 @@
     position: absolute;
     inset: 0 0 auto 0;
     height: 3px;
-    background: linear-gradient(90deg, #3730a3, #818cf8, #3730a3);
+    background: linear-gradient(90deg, #3730a3, #818cf8, #3730a3, #818cf8, #3730a3);
+    background-size: 200% 100%;
+    background-position: 0 0;
+    transition: background-position 700ms var(--ease-out);
   }
   /* Small uppercase section label */
   .eyebrow {
@@ -223,13 +238,144 @@
   .brand-tile {
     --b: #8b97ad; /* overridden inline per brand */
     background: color-mix(in srgb, var(--b) 18%, #ffffff);
-    color: color-mix(in srgb, var(--b) 72%, #000000);
+    /* 45%: initials stay at 4.5:1 or better for any brand colour, even pure yellow */
+    color: color-mix(in srgb, var(--b) 45%, #000000);
     border: 1px solid color-mix(in srgb, var(--b) 40%, transparent);
   }
   .dark .brand-tile {
     background: color-mix(in srgb, var(--b) 22%, #0b0f17);
-    color: color-mix(in srgb, var(--b) 55%, #ffffff);
+    color: color-mix(in srgb, var(--b) 45%, #ffffff);
   }
+}
+
+/* ── Motion helpers ─────────────────────────────────────────────── */
+
+/* Clickable cards rise 2px with an indigo edge. Cards that do nothing stay still. */
+@media (hover: hover) {
+  .lift {
+    transition: transform var(--dur-base) var(--ease-out), box-shadow var(--dur-base) var(--ease-out),
+      border-color var(--dur-base), background-color var(--dur-fast);
+  }
+  .lift:hover {
+    transform: translateY(-2px);
+    border-color: color-mix(in srgb, var(--ring) 45%, var(--border));
+    box-shadow: 0 10px 22px -14px rgb(17 24 39 / 0.22);
+  }
+  .dark .lift:hover {
+    box-shadow: 0 10px 22px -14px rgb(0 0 0 / 0.6);
+  }
+  /* The featured card's top line slides along on hover */
+  .rim:hover::before {
+    background-position: 100% 0;
+  }
+  /* Arrows inside a button or link slide forward on hover */
+  :is(a, button):hover > .nudge {
+    transform: translateX(3px);
+  }
+}
+.nudge {
+  transition: transform var(--dur-base) var(--ease-out);
+}
+
+/* Arrivals: a page fades up 8px; lists bring their first rows in one after another */
+@keyframes arrive {
+  from { opacity: 0; transform: translateY(8px); }
+}
+.page-enter {
+  animation: arrive var(--dur-slow) var(--ease-out) backwards;
+}
+.stagger > * {
+  animation: arrive var(--dur-slow) var(--ease-out) backwards;
+}
+.stagger > :nth-child(2) { animation-delay: 40ms; }
+.stagger > :nth-child(3) { animation-delay: 80ms; }
+.stagger > :nth-child(4) { animation-delay: 120ms; }
+.stagger > :nth-child(5) { animation-delay: 160ms; }
+.stagger > :nth-child(6) { animation-delay: 200ms; }
+.stagger > :nth-child(7) { animation-delay: 240ms; }
+.stagger > :nth-child(n + 8) { animation-delay: 280ms; }
+
+/* Loading: a soft light sweeps across instead of the whole block blinking */
+@keyframes shimmer {
+  from { background-position: 150% 0; }
+  to { background-position: -50% 0; }
+}
+.shimmer {
+  background-image: linear-gradient(90deg, var(--accent) 30%, var(--surface-active) 50%, var(--accent) 70%);
+  background-size: 300% 100%;
+  animation: shimmer 1.6s linear infinite;
+}
+
+/* The bell rings once when something new arrives, and its count pops */
+@keyframes bell-ring {
+  0%, 100% { transform: rotate(0); }
+  20% { transform: rotate(14deg); }
+  40% { transform: rotate(-10deg); }
+  60% { transform: rotate(6deg); }
+  80% { transform: rotate(-3deg); }
+}
+@keyframes pop {
+  0% { transform: scale(0.5); }
+  60% { transform: scale(1.18); }
+  100% { transform: scale(1); }
+}
+.bell-ring > svg {
+  transform-origin: 50% 10%;
+  animation: bell-ring 600ms var(--ease-out);
+}
+.bell-ring > .bell-count {
+  animation: pop 360ms var(--ease-out);
+}
+
+/* A check mark draws itself when a post is published */
+@keyframes draw {
+  from { stroke-dashoffset: 24; }
+  to { stroke-dashoffset: 0; }
+}
+.draw-check path {
+  stroke-dasharray: 24;
+  animation: draw 420ms var(--ease-out) 120ms backwards;
+}
+
+/* A form error shakes once so the eye finds it */
+@keyframes shake {
+  0%, 100% { transform: none; }
+  20% { transform: translateX(-4px); }
+  40% { transform: translateX(4px); }
+  60% { transform: translateX(-3px); }
+  80% { transform: translateX(2px); }
+}
+input[aria-invalid="true"],
+textarea[aria-invalid="true"],
+[data-slot="alert"][role="alert"] {
+  animation: shake 320ms var(--ease-out);
+}
+
+/* Dialogs grow in from 97%; menus, selects and tooltips open from their trigger on the same curve */
+[data-slot="dialog-content"],
+[data-slot="alert-dialog-content"] {
+  --tw-enter-scale: 0.97;
+  --tw-exit-scale: 0.97;
+  --tw-ease: var(--ease-out);
+  --tw-animation-duration: var(--dur-base);
+}
+[data-slot="dialog-overlay"],
+[data-slot="alert-dialog-overlay"] {
+  --tw-animation-duration: var(--dur-base);
+}
+[data-slot="dropdown-menu-content"],
+[data-slot="dropdown-menu-sub-content"],
+[data-slot="select-content"],
+[data-slot="tooltip-content"] {
+  --tw-ease: var(--ease-out);
+  --tw-animation-duration: 160ms;
+}
+
+/* Light ↔ dark fades instead of flashing (browsers with View Transitions) */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: var(--dur-slow);
+  animation-timing-function: ease;
 }
 
 /* The approval seal presses down when a post is approved */
@@ -278,6 +424,9 @@
   *::before,
   *::after {
     animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
     transition-duration: 1ms !important;
+    transition-delay: 0ms !important;
   }
 }

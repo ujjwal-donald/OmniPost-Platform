@@ -18,9 +18,16 @@ from app.schemas.schemas import BrandCreate, BrandLogoResponse, BrandResponse, B
 from app.services.audit import record_audit_event
 from app.services import approval_deadlines as deadlines
 from app.services.features import enforce_limit, require_feature
-from app.services.storage import get_storage
+from app.services.storage import brand_logo_url, get_storage
 
 router = APIRouter(tags=["Brands"], dependencies=[Depends(workspace_rate_limit)])
+
+
+def brand_response(brand: Brand) -> BrandResponse:
+    """A brand as the API returns it, with a working logo link."""
+    out = BrandResponse.model_validate(brand)
+    out.logo_url = brand_logo_url(brand)
+    return out
 
 
 @router.get("/workspaces/{workspace_id}/brands", response_model=List[BrandResponse])
@@ -32,7 +39,7 @@ async def list_brands(workspace_id: UUID, db: AsyncSession = Depends(get_db),
         .where(Brand.workspace_id == workspace_id, Brand.is_active == True)  # noqa: E712
         .order_by(Brand.created_at.desc())
     )
-    return [BrandResponse.model_validate(b) for b in result.scalars().all()]
+    return [brand_response(b) for b in result.scalars().all()]
 
 
 @router.post("/workspaces/{workspace_id}/brands", response_model=BrandResponse,
@@ -68,14 +75,14 @@ async def create_brand(workspace_id: UUID, req: BrandCreate, request: Request,
     )
     await db.commit()
     await db.refresh(brand)
-    return BrandResponse.model_validate(brand)
+    return brand_response(brand)
 
 
 @router.get("/brands/{brand_id}", response_model=BrandResponse)
 async def get_brand(brand_id: UUID, db: AsyncSession = Depends(get_db),
                     user: User = Depends(get_current_user)):
     brand = await get_brand_access(brand_id, db, user)
-    return BrandResponse.model_validate(brand)
+    return brand_response(brand)
 
 
 @router.patch("/brands/{brand_id}", response_model=BrandResponse)
@@ -101,6 +108,16 @@ async def update_brand(brand_id: UUID, req: BrandUpdate, request: Request,
         # "_" keys (the logo's storage key) are kept, never dropped.
         internal = {k: v for k, v in (brand.brand_guidelines or {}).items() if k.startswith("_")}
         changed["brand_guidelines"] = {**changed["brand_guidelines"], **internal}
+    # A logo link typed in (or the logo removed) replaces an uploaded logo:
+    # forget its stored file, and delete it once the change is saved.
+    dropped_logo = None
+    if "logo_url" in changed:
+        guidelines = changed.get("brand_guidelines", brand.brand_guidelines) or {}
+        dropped_logo = guidelines.get("_logo_storage_key")
+        if dropped_logo:
+            changed["brand_guidelines"] = {k: v for k, v in guidelines.items() if k != "_logo_storage_key"}
+            if not str(dropped_logo).startswith(f"brands/{brand.id}/"):
+                dropped_logo = None  # defence in depth: only ever delete this brand's own logo files
     before = {k: getattr(brand, k) for k in changed}
     for field, value in changed.items():
         setattr(brand, field, value)
@@ -113,8 +130,10 @@ async def update_brand(brand_id: UUID, req: BrandUpdate, request: Request,
             ip_address=client_ip(request),
         )
     await db.commit()
+    if dropped_logo:
+        await run_in_threadpool(get_storage().delete, dropped_logo)
     await db.refresh(brand)
-    return BrandResponse.model_validate(brand)
+    return brand_response(brand)
 
 
 @router.post("/brands/{brand_id}/logo", response_model=BrandLogoResponse)
@@ -134,18 +153,20 @@ async def upload_brand_logo(brand_id: UUID, request: Request, file: UploadFile =
     old_key = (brand.brand_guidelines or {}).get("_logo_storage_key")
     if old_key and not str(old_key).startswith(f"brands/{brand.id}/"):
         old_key = None  # defence in depth: only ever delete this brand's own logo files
-    brand.logo_url = storage.display_url(storage_key)
+    # The link is made each time the logo is shown (brand_logo_url): a
+    # signed link saved here would stop working within the hour.
+    brand.logo_url = None
     brand.brand_guidelines = {**(brand.brand_guidelines or {}), "_logo_storage_key": storage_key}
     record_audit_event(
         db, action=AuditAction.UPDATE, entity_type="Brand", entity_id=brand.id,
         workspace_id=brand.workspace_id, user_id=user.id, user_email=user.email,
-        user_name=user.full_name, changes={"after": {"logo_url": brand.logo_url}},
+        user_name=user.full_name, changes={"after": {"logo_file": storage_key}},
         ip_address=client_ip(request),
     )
     await db.commit()
     if old_key:
         await run_in_threadpool(storage.delete, old_key)
-    return BrandLogoResponse(brand_id=brand.id, logo_url=brand.logo_url)
+    return BrandLogoResponse(brand_id=brand.id, logo_url=brand_logo_url(brand))
 
 
 @router.delete("/brands/{brand_id}", response_model=MessageResponse)

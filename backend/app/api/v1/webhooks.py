@@ -86,6 +86,6 @@ async def meta_data_deletion(signed_request: str = Form(...)):
     confirmation_code = uuid.uuid4().hex
     logger.info(f"[Meta webhook] Data deletion for {user_id}, code={confirmation_code}")
     return {
-        "url": f"{settings.FRONTEND_URL}/data-deletion?code={confirmation_code}",
+        "url": f"{settings.website_url}/data-deletion?code={confirmation_code}",
         "confirmation_code": confirmation_code,
     }

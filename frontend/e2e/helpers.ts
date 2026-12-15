@@ -13,7 +13,7 @@ let counter = 0;
 export async function newAccount(request: APIRequestContext, name = "Test Owner"): Promise<Account> {
   const email = `e2e-${Date.now().toString(36)}-${(counter++).toString(36)}-${Math.random().toString(36).slice(2, 7)}@example.com`;
   const password = "e2e-password-123";
-  const r = await request.post("/api/v1/auth/register", { data: { email, password, full_name: name } });
+  const r = await request.post("/api/v1/auth/register", { data: { email, password, full_name: name, accept_terms: true } });
   expect(r.status(), await r.text()).toBe(201);
   const token = (await r.json()).access_token as string;
   const ws = await request.get("/api/v1/workspaces", { headers: { Authorization: `Bearer ${token}` } });
@@ -69,6 +69,21 @@ export async function signIn(page: Page, a: { email: string; password: string },
 /** The newest queued email of one kind, read from the test database (no mail provider needed). */
 export function readEmail(to: string, kind: string): string {
   return execFileSync(PYTHON, [path.join(E2E_DIR, "read_email.py"), to, kind], { encoding: "utf-8" });
+}
+
+/** Run the nightly usage check now (e2e database), so its alerts appear at once. */
+export function runUsageCheck(): string {
+  return execFileSync(PYTHON, [path.join(E2E_DIR, "run_usage_check.py")], { encoding: "utf-8" });
+}
+
+/** Switch a plan feature on or off for one workspace (e2e database), or back to its plan ("plan"). */
+export function setFeature(workspaceId: string, key: string, state: "on" | "off" | "plan") {
+  execFileSync(PYTHON, [path.join(E2E_DIR, "set_feature.py"), workspaceId, key, state], { encoding: "utf-8" });
+}
+
+/** Switch a feature on or off for the whole test platform (the staff kill switch). Put it back after. */
+export function setGlobalFeature(key: string, state: "on" | "off") {
+  execFileSync(PYTHON, [path.join(E2E_DIR, "set_feature.py"), "--global", key, state], { encoding: "utf-8" });
 }
 
 /** The first link in an email that matches a pattern. */

@@ -24,6 +24,7 @@ from app.models import (
     ApprovalAction, ApprovalCertificate, ApprovalLink, ApprovalLog, ApprovalReminder, Brand, JobStatus, Post,
     PostStatus, PublishJob, ReminderStage, SocialAccount, SocialPlatform, User, Workspace, WorkspaceMember,
 )
+from app.services.ai import provenance
 from app.services.publishing.factory import get_adapter
 
 # No 0/O, 1/I/L: read aloud or typed from paper without mistakes.
@@ -103,8 +104,9 @@ async def issue(db, *, post: Post, brand: Brand, workspace: Workspace, approval:
                ApprovalLog.created_at <= approval.created_at)
         .order_by(ApprovalLog.created_at.desc()).limit(1)
     )
+    ai_used = await provenance.used_generations(db, post)
     names = await _names(db, [approval.user_id, submitted.user_id if submitted else None,
-                              link.created_by if link else None])
+                              link.created_by if link else None, *(uid for _, uid in ai_used)])
     if approval.user_id is not None:
         role = await db.scalar(select(WorkspaceMember.role).where(
             WorkspaceMember.workspace_id == workspace.id, WorkspaceMember.user_id == approval.user_id))
@@ -152,6 +154,8 @@ async def issue(db, *, post: Post, brand: Brand, workspace: Workspace, approval:
             "decided_at": _iso(link.decided_at),
         },
         "reminders": reminders,
+        # AI-assisted draft (decision C3): the models and who asked; None when written by people only.
+        "ai": provenance.describe(post, ai_used, names),
         "trail": await _trail(db, post, approval.created_at),
         "backfilled": backfilled,
     }

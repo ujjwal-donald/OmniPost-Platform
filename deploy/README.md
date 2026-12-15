@@ -19,8 +19,9 @@ Your own computer keeps using `backend/docker-compose.yml`, which is unchanged.
 
 - A Linux server (VPS) with 2–4 CPUs, 4 GB RAM and Docker installed. Hetzner, DigitalOcean and
   Lightsail all work.
-- A domain or subdomain (for example `app.omnipost.in`) with an **A record pointing at the server**.
-  Ports 80 and 443 must be open.
+- One domain, with three **A records pointing at the server**: `example.com` (the public website,
+  `SITE_DOMAIN`), `www.example.com` (sends visitors to `example.com`) and `app.example.com` (the app,
+  `DOMAIN`). Ports 80 and 443 must be open. Caddy gets a certificate for each name.
 - An R2 bucket (or S3) and an access key for it.
 - Optional: a Sentry project (sentry.io, free tier) for error alerts.
 
@@ -42,13 +43,18 @@ The first start:
 
 Then:
 
-1. Open `https://<DOMAIN>` and register your own account.
+1. Open `https://<SITE_DOMAIN>` (the website), press **Log in**, and register your own account on
+   `https://<DOMAIN>`.
 2. Make that account the first super admin. There is deliberately no web page for this:
    ```sh
    docker compose -f docker-compose.prod.yml exec api python -m app.cli grant-super-admin you@example.com
    ```
 3. In the Meta developer console, set the OAuth redirect URI to
-   `https://<DOMAIN>/api/v1/social/callback/facebook`.
+   `https://<DOMAIN>/api/v1/social/callback/facebook`, the Privacy Policy URL to
+   `https://<SITE_DOMAIN>/privacy`, the Terms URL to `https://<SITE_DOMAIN>/terms` and the
+   user data deletion callback to `https://<DOMAIN>/api/v1/webhooks/meta/data-deletion`.
+4. In the admin console (Settings), set **contact_inbox_email** to the address that should receive
+   messages from the website's contact form. Until then they are only stored.
 
 **Keep a copy of `deploy/.env` somewhere safe, such as a password manager.**
 

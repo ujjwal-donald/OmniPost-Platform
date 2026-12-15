@@ -19,6 +19,9 @@ type WorkspaceContextValue = {
   setBrandId: (id: string) => void;
   brandName: (id: string) => string;
   isLoading: boolean;
+  /** The workspace list failed to load (so "no workspace" is not known). */
+  isError: boolean;
+  retry: () => void;
 };
 
 const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
@@ -28,6 +31,16 @@ function stored(key: string): string | null {
     return localStorage.getItem(key);
   } catch {
     return null;
+  }
+}
+
+/** Which workspace to open next (null = forget; the newest is used). */
+export function rememberWorkspace(id: string | null): void {
+  try {
+    if (id) localStorage.setItem(WS_KEY, id);
+    else localStorage.removeItem(WS_KEY);
+  } catch {
+    /* ignore */
   }
 }
 
@@ -77,9 +90,11 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       setBrandId,
       brandName,
       isLoading: workspacesQ.isLoading,
+      isError: workspacesQ.isError && !workspacesQ.data,
+      retry: () => void workspacesQ.refetch(),
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- refetch is stable
-    [workspaces, workspace, setWorkspaceId, brands, brandsQ.isError, brandId, brandName, workspacesQ.isLoading],
+    [workspaces, workspace, setWorkspaceId, brands, brandsQ.isError, brandId, brandName, workspacesQ.isLoading, workspacesQ.isError, workspacesQ.data],
   );
   return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>;
 }

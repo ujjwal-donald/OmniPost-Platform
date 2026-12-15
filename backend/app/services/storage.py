@@ -9,6 +9,8 @@ content-hash can't be invalidated by URL rotation. URLs are resolved here:
 """
 import logging
 import os
+import time
+from datetime import datetime, timezone
 from functools import lru_cache
 
 from app.config import settings
@@ -19,6 +21,15 @@ logger = logging.getLogger(__name__)
 LOCAL_UPLOAD_DIR = os.path.join(
     os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "uploads"
 )
+
+
+# Buckets serve a file as whatever it was uploaded as, "binary data" by
+# default. Platforms that download by URL may refuse that, so say what it is.
+# (Explicit: Python's own table depends on the version and the OS.)
+_CONTENT_TYPES = {
+    ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp",
+    ".gif": "image/gif", ".mp4": "video/mp4", ".mov": "video/quicktime", ".webm": "video/webm",
+}
 
 
 class LocalStorage:
@@ -73,7 +84,12 @@ class S3Storage:
         self._bucket = settings.S3_BUCKET
 
     def save(self, key: str, data: bytes) -> None:
-        self._client.put_object(Bucket=self._bucket, Key=key, Body=data, ACL="private")
+        content_type = _CONTENT_TYPES.get(os.path.splitext(key)[1].lower(), "application/octet-stream")
+        # Keys are new UUID names and a file is never changed in place, so
+        # the browser may keep it as long as it likes.
+        self._client.put_object(Bucket=self._bucket, Key=key, Body=data, ACL="private",
+                                ContentType=content_type,
+                                CacheControl="private, max-age=31536000, immutable")
 
     def delete(self, key: str) -> None:
         try:
@@ -82,7 +98,22 @@ class S3Storage:
             pass
 
     def display_url(self, key: str) -> str:
-        return self._presign(key, settings.S3_PRESIGN_EXPIRY_SECONDS)
+        """A link for the app's own screens that stays the SAME for a while.
+
+        A fresh presigned link differs on every call (it carries the signing
+        second), so the browser took each refresh for a new picture: photos
+        blanked and downloaded again on every refetch (2026-12-15). Signing at
+        the start of a fixed window gives one link per photo per window, in
+        every API process, and the browser cache does the rest. The link
+        lasts two windows, so one handed out late in a window still has at
+        least a full window to run."""
+        window = settings.S3_DISPLAY_LINK_WINDOW_SECONDS
+        signed_at = int(time.time()) // window * window
+        try:
+            return self._presign_at(key, signed_at, expires=2 * window)
+        except Exception:  # noqa: BLE001 — a working (if changing) link beats none
+            logger.warning("stable display link failed for %s; using a fresh one", key, exc_info=True)
+            return self._presign(key, settings.S3_PRESIGN_EXPIRY_SECONDS)
 
     def publish_url(self, key: str) -> str:
         # Bucket stays private; Meta fetches through a time-limited link.
@@ -92,6 +123,73 @@ class S3Storage:
         return self._client.generate_presigned_url(
             "get_object", Params={"Bucket": self._bucket, "Key": key}, ExpiresIn=expires
         )
+
+    def _presign_at(self, key: str, signed_at: int, expires: int) -> str:
+        """The same presigned GET boto3 makes, but signed at a given time.
+
+        boto3 always signs "now". The object's address comes from boto3 (so
+        bucket addressing matches the client's settings); only the signing
+        step is done here, with botocore's own S3 query signer."""
+        from botocore.awsrequest import AWSRequest
+
+        base_url = self._presign(key, expires).split("?", 1)[0]
+        credentials = self._client._request_signer._credentials.get_frozen_credentials()
+        region = self._client.meta.region_name
+        request = AWSRequest(method="GET", url=base_url)
+        signer = _fixed_time_query_auth()(credentials, "s3", region, expires=expires,
+                                          signed_at=datetime.fromtimestamp(signed_at, timezone.utc))
+        signer.add_auth(request)
+        return request.url
+
+
+@lru_cache
+def _fixed_time_query_auth():
+    """Defined lazily: botocore is only installed where S3 is used."""
+    from botocore.auth import SIGV4_TIMESTAMP, S3SigV4QueryAuth
+
+    class FixedTimeQueryAuth(S3SigV4QueryAuth):
+        """botocore's S3 query signer, signing at `signed_at` instead of now.
+        Mirrors SigV4Auth.add_auth with only the clock replaced."""
+
+        def __init__(self, *args, signed_at: datetime, **kwargs):
+            super().__init__(*args, **kwargs)
+            self._signed_at = signed_at.replace(tzinfo=None)
+
+        def add_auth(self, request):
+            request.context["timestamp"] = self._signed_at.strftime(SIGV4_TIMESTAMP)
+            self._modify_request_before_signing(request)
+            canonical_request = self.canonical_request(request)
+            string_to_sign = self.string_to_sign(request, canonical_request)
+            signature = self.signature(string_to_sign, request)
+            self._inject_signature_to_request(request, signature)
+
+    return FixedTimeQueryAuth
+
+
+def display_key(media) -> str:
+    """The stored file the app's screens show: the small copy when there is one."""
+    return (media.meta or {}).get("display_key") or media.storage_key
+
+
+def stored_keys(media) -> list[str]:
+    """Every stored file of one media item, for deleting it."""
+    keys = [media.storage_key]
+    if (media.meta or {}).get("display_key"):
+        keys.append(media.meta["display_key"])
+    return keys
+
+
+def brand_logo_url(brand) -> str | None:
+    """The brand's logo link, made when it is shown.
+
+    An uploaded logo used to be saved as one signed link, which stopped
+    working after 30 minutes on a private bucket (2026-12-15). The stored
+    file's key is kept instead and a link is made each time. A logo link
+    typed in by hand (no stored file) is shown as it is."""
+    key = (brand.brand_guidelines or {}).get("_logo_storage_key")
+    if key:
+        return get_storage().display_url(key)
+    return brand.logo_url
 
 
 @lru_cache

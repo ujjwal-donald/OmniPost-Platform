@@ -1,14 +1,19 @@
 import type { ReactNode } from "react";
 
 import { ApprovalSeal } from "@/pages/posts/Seal";
-import { PRODUCT_INITIAL, PRODUCT_NAME } from "@/lib/product";
+import { PRIVACY_URL, PRODUCT_INITIAL, PRODUCT_NAME, TERMS_URL, WEBSITE_URL } from "@/lib/product";
 
 /** Sign-in / register frame: the "Sign in" artboard of the chosen design. */
 export function AuthLayout({ children }: { children: ReactNode }) {
   return (
-    <div className="flex min-h-svh items-center px-4 py-10 sm:px-7">
+    <div className="flex min-h-svh flex-col items-center justify-center gap-4 px-4 py-10 sm:px-7">
+      <div className="mx-auto w-full max-w-[1180px]">
+        <a href={WEBSITE_URL} className="text-sm font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
+          ← Back to the {PRODUCT_NAME} website
+        </a>
+      </div>
       <main className="mx-auto grid w-full max-w-[1180px] grid-cols-1 gap-4 md:grid-cols-12">
-        <section className="relative flex flex-col justify-between gap-6 overflow-hidden rounded-[var(--radius-tile)] border bg-card p-8 md:col-span-7 md:row-span-2 md:p-9">
+        <section className="relative flex flex-col justify-between gap-6 overflow-hidden rounded-[var(--radius-tile)] border bg-card p-8 md:col-span-7 md:row-span-2 md:min-h-[340px] md:p-9">
           <div className="flex items-center gap-2.5">
             <span aria-hidden="true" className="grid size-9 place-items-center rounded-[10px] bg-primary text-sm font-semibold text-primary-foreground">{PRODUCT_INITIAL}</span>
             <span className="text-base font-semibold">{PRODUCT_NAME}</span>
@@ -44,6 +49,10 @@ export function AuthLayout({ children }: { children: ReactNode }) {
           </p>
         </section>
       </main>
+      <footer className="mx-auto flex w-full max-w-[1180px] flex-wrap gap-x-5 gap-y-1 text-[13px] text-muted-foreground">
+        <a href={TERMS_URL} className="underline-offset-4 hover:text-foreground hover:underline">Terms of Service</a>
+        <a href={PRIVACY_URL} className="underline-offset-4 hover:text-foreground hover:underline">Privacy Policy</a>
+      </footer>
     </div>
   );
 }

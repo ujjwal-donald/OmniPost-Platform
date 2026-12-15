@@ -1,6 +1,6 @@
 # 8. Admin Panel — Database and API
 
-Status (12 November 2026): **the backend is built** — the database (migrations `0005_admin_platform` and `0006_admin_db_role`), the feature and limit checks in the customer API, suspended workspaces being read-only, and the admin API under `/api/v1/admin` (§6). **Not built yet:** the admin screens in the web app, the "set your password" page, the web app hiding or locking what a plan does not include, and the nightly usage job that fills `usage_daily` and `admin_alerts`. This extends the 13 tables in [02_database.md](02_database.md) to 21.
+Status (10 December 2026): **built** — the database (migrations `0005_admin_platform` and `0006_admin_db_role`), the feature and limit checks in the customer API, suspended workspaces being read-only, the admin API under `/api/v1/admin` (§6), the staff console, the "set your password" page, the web app hiding or locking what a plan does not include (and re-reading the plan whenever the API refuses something because of it), and the nightly usage check that fills `usage_daily` and `admin_alerts`. This extends the 13 tables in [02_database.md](02_database.md) to 21.
 
 ## What the super admin is
 
@@ -147,7 +147,7 @@ A refused request is a **403** with a plain-text reason ("LinkedIn publishing is
 | `approval_workflow` | Switching on "the author cannot approve their own post" — by hand, or automatically when a second member joins. |
 | `max_posts_per_month` | Creating a post. Counted from the usage log for the calendar month (UTC), so deleting a post does not give the allowance back. |
 | `max_brands` | Creating a brand. Removing a brand frees a place. |
-| `max_members` | Adding a member. |
+| `max_members` | Adding or inviting a member (waiting invitations count), and again when an invited person joins. |
 | `video_uploads` | Uploading a video. Images are always allowed. |
 | `max_storage_mb` | Uploading media: what the workspace keeps now plus the new file. Deleting media frees space. |
 | `usage_export`, `ai_captions`, `max_ai_tokens_per_month` | Nothing yet — the features they control are not built. |
@@ -233,6 +233,7 @@ The admin API connects with its **own PostgreSQL role**, `omnipost_admin`, so th
 | `users` | Read everything **except `password_hash`**; create; change email, name, `is_active`, `platform_role`. **Cannot set a password.** |
 | `workspaces` | Read; create; change name, owner, plan, status and suspension fields. Cannot delete, and cannot change the customer's own `allow_self_approval` switch. |
 | `workspace_members` | Read; add; change role; remove |
+| `workspace_invitations` | Read (not the token hash); void one, so a removed person cannot return through an unused link. Cannot create or accept. |
 | `refresh_tokens` | Read session details (not the token hash); revoke (force logout) |
 | `user_setup_tokens` | Read details (not the token hash); create; delete unused links |
 | `plans`, `plan_features`, `caption_templates` | Read; create; change |
@@ -318,6 +319,7 @@ After that, staff are managed in the panel. Nobody can change their own role, so
 | | `POST /workspaces/{id}/transfer-ownership` | Make another member the owner (the old owner stays as admin) |
 | Members | `GET` / `POST /workspaces/{id}/members` | List; add an existing login (within the plan's member limit) |
 | | `PATCH` / `DELETE /workspaces/{id}/members/{user_id}` | Change role; remove (never the owner) |
+| | `GET /workspaces/{id}/invitations` | Invitations waiting for an answer (read-only) |
 | Per-customer features | `GET /workspaces/{id}/features` | What the customer gets, what their plan says, and any override |
 | | `PUT /workspaces/{id}/features/{key}` | Set an override: on/off, own limit, optional end date (trial) |
 | | `DELETE /workspaces/{id}/features/{key}` | Back to the plan default |
@@ -337,6 +339,7 @@ After that, staff are managed in the panel. Nobody can change their own role, so
 | | `GET /workspaces/{id}/brands`, `/social-accounts` | Brands; connected accounts and their health (never tokens) |
 | Usage | `GET /usage`, `GET /workspaces/{id}/usage` | Usage per workspace against its limits; `?problems_only=true`; `?format=csv` to download |
 | Audit | `GET /audit` | The audit trail across all workspaces, with filters (`staff_only=true` for staff actions) |
+| Alerts | `GET /alerts`, `PATCH /alerts/{id}` | Alerts from the nightly usage check and the client-link scan (`?state=` live, open, acknowledged, resolved or all); acknowledge or resolve one, with a reason |
 
 ### Creating a login without knowing its password
 
@@ -357,4 +360,19 @@ Each row has two independent counts — the **usage log** (what limits are enfor
 - `over_limit` lists the limits the workspace is above. That happens when a limit was lowered after the fact, or when a check is being bypassed.
 - `usage_mismatch` is true when the posts table holds more posts for the month than the usage log recorded: some code path created posts without logging them.
 
-`GET /admin/usage?problems_only=true` lists only those workspaces. This is computed on request; the nightly job (not built yet) will store the same checks in `usage_daily` and raise `admin_alerts`.
+`GET /admin/usage?problems_only=true` lists only those workspaces. This is computed on request.
+
+### The nightly usage check
+
+Every night at 00:30 UTC (`app/workers/tasks/usage.py`, Celery beat) the day that ended is counted into `usage_daily`: posts created, posts published (in total and per network), bytes uploaded, publishing jobs finished and failed, each from the real tables and, where one exists, from the usage log. Brands, members, connected accounts and stored media are added as a snapshot of that moment. Re-running a day replaces its rows; an older day can be recounted with `count_daily_usage.delay("2026-12-01")` (no snapshot then).
+
+The same run raises `admin_alerts`, one live alert per subject, refreshed instead of duplicated:
+
+| Alert | When |
+|---|---|
+| `over_limit` | The same rule as the usage report above. One per limit; the monthly post limit gets one per month. |
+| `usage_mismatch` | On the day, the real tables hold more than the usage log recorded (posts created, posts published or bytes uploaded). |
+| `usage_spike` | Posts created on the day are at least `usage_spike_factor` times the daily average of the 7 days before, and at least `usage_spike_min_posts`. |
+| `high_failure_rate` | At least `failure_alert_percent` % of the day's finished publishing jobs failed or need review, out of at least `failure_alert_min_jobs`. |
+
+Staff see them under **Alerts** in the console and acknowledge ("seen") or resolve ("dealt with") each one, with a reason. A resolved alert stays resolved; if the cause is still there at the next run, a new alert opens.

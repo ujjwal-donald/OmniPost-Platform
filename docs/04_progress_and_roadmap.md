@@ -1,6 +1,6 @@
 # 4. Progress and roadmap
 
-As of 30 November 2026.
+As of 10 December 2026.
 
 ## 4.1 What we have done so far
 
@@ -18,6 +18,8 @@ As of 30 November 2026.
 | 24 Nov 2026 | Approval deadlines, reminders and escalation; approval certificate v2 with a public page to check it; outgoing email and "Forgot password?"; alerts for failed posts |
 | 25–26 Nov 2026 | Browser tests (Playwright) for the main journey, every main and public page, accounts and the staff console |
 | 30 Nov 2026 | LinkedIn posts with one photo or 2–20 photos (tested with test accounts and a faked LinkedIn API only) |
+| 1–5 Dec 2026 | Team invitations by email; a page for people who are in no team |
+| 9–10 Dec 2026 | Public website with a contact form and Terms consent at sign-up; nightly usage check and a staff Alerts page; the web app hides or locks what a plan doesn't include; accessibility pass (axe) kept as a browser test; Facebook and Instagram refuse video before publishing; [known limitations](../known_limitations.md) and [test summary](../test_summary.md) |
 
 ### Phase 1 scope — status
 
@@ -40,14 +42,16 @@ Staff console; client approval links; approval deadlines, reminders and escalati
 
 ### How it is tested
 
-**267 automated backend tests** (99 unit, 168 database integration):
+**431 automated backend tests** (191 unit, 240 database integration). Results and gaps: [test_summary.md](../test_summary.md).
 
 - **Unit tests** — password and token handling, content fingerprint, request validation, platform rules (character limits, media requirements), worker safety guards, deadlines, email, LinkedIn uploads.
 - **Integration tests** — run the real API and the real publishing worker against a dedicated test database built from the real migrations. They cover the full create → approve → schedule → publish journey, retry rules, client links, deadlines, certificates, email and the admin API.
 
-**Browser tests** (Playwright, `frontend/e2e`): 19 tests on Chrome, Firefox, Safari's engine, an Android and an iPhone screen. On 30 November, 83 passed; 12 were skipped on purpose, because three tests change platform-wide settings and run in one browser only. Real phones and Macs have not been tested.
+**Browser tests** (Playwright, `frontend/e2e`): 35 tests per browser on Chrome, Firefox, Safari's engine, an Android and an iPhone screen, including an automated accessibility check. On 10 December: Chrome 35 passed; Android 30 passed and 5 skipped on purpose (tests that change platform-wide settings or need a desktop width run in Chrome only). Real phones and Macs have not been tested.
 
 ## 4.2 Known limitations (Phase 1)
+
+The full, current list is [known_limitations.md](../known_limitations.md). In short:
 
 - **No AI generation yet.** Smart Templates and manual editing stand in; the database already reserves a slot for AI usage.
 - **Facebook:** text or a single image. **Instagram:** single image only (no carousel, Reels or Stories yet), business account linked to a Facebook Page, and media must be on S3/R2 storage because Meta downloads images by URL. **LinkedIn:** text, one photo, or 2–20 photos (JPG, PNG or GIF, from S3/R2 storage; no video). Demo/mock only until the LinkedIn connect flow is added; photo posting has not been run against real LinkedIn, and the LinkedIn API version setting is unconfirmed.
@@ -64,12 +68,12 @@ Staff console; client approval links; approval deadlines, reminders and escalati
 
 | Item | Who / what is needed |
 |---|---|
-| **Polish:** accessibility pass, checks on real phones | Us |
+| **Polish:** checks on real phones and with a screen reader (the automated accessibility pass is done) | Us |
 | **Email provider** and a verified sending address | Provider choice and account |
 | **Meta developer app** with a business-verified test Page and Instagram business account, to prove real Facebook and Instagram publishing | Client's Meta Business account access |
 | **LinkedIn decision:** add the LinkedIn connect flow (~1.5 days), then a first check of photo posts against real LinkedIn, if the client's LinkedIn developer app is approved for the Community Management API; otherwise LinkedIn stays mock-only for Phase 1 | Client's LinkedIn developer app |
 | **Hosted review environment** — recommended: Railway or Render (API, worker, scheduler, managed PostgreSQL and Redis) + Cloudflare R2 for media | Hosting choice and account |
-| End-to-end test pass on the hosted environment, demo script, known-limitations document | Us |
+| End-to-end test pass on the hosted environment (the demo script, known-limitations list and test summary are written) | Us |
 
 ### Phase 2 and later
 

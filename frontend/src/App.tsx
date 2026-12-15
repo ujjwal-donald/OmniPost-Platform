@@ -2,10 +2,11 @@ import { lazy, Suspense, useEffect, useRef, type ReactNode } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router";
 
 import { AppShell } from "@/app/AppShell";
+import { LoadError } from "@/components/common";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/lib/auth";
-import { WorkspaceProvider } from "@/lib/workspace";
+import { useWorkspace, WorkspaceProvider } from "@/lib/workspace";
 import { LoginPage } from "@/pages/auth/LoginPage";
 import { ForgotPasswordPage } from "@/pages/auth/ForgotPasswordPage";
 import { RegisterPage } from "@/pages/auth/RegisterPage";
@@ -20,6 +21,8 @@ const AccountsPage = lazy(() => import("@/pages/AccountsPage").then((m) => ({ de
 const BrandsPage = lazy(() => import("@/pages/BrandsPage").then((m) => ({ default: m.BrandsPage })));
 const SettingsPage = lazy(() => import("@/pages/SettingsPage").then((m) => ({ default: m.SettingsPage })));
 const SetPasswordPage = lazy(() => import("@/pages/auth/SetPasswordPage").then((m) => ({ default: m.SetPasswordPage })));
+const JoinPage = lazy(() => import("@/pages/JoinPage").then((m) => ({ default: m.JoinPage })));
+const NoWorkspacePage = lazy(() => import("@/pages/NoWorkspacePage").then((m) => ({ default: m.NoWorkspacePage })));
 // The client approval page is public and tiny: its own chunk.
 const ClientApprovalPage = lazy(() => import("@/pages/ClientApprovalPage").then((m) => ({ default: m.ClientApprovalPage })));
 const EmailStopPage = lazy(() => import("@/pages/EmailStopPage").then((m) => ({ default: m.EmailStopPage })));
@@ -50,7 +53,27 @@ function RequireAuth({ children }: { children: ReactNode }) {
   const location = useLocation();
   if (status === "loading") return <FullPageLoading />;
   if (status === "signed-out") return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />;
-  return <WorkspaceProvider>{children}</WorkspaceProvider>;
+  return (
+    <WorkspaceProvider>
+      <RequireWorkspace>{children}</RequireWorkspace>
+    </WorkspaceProvider>
+  );
+}
+
+/** Every screen inside the app belongs to a workspace. Without one (removed
+ * from their only team), say so instead of showing screens that can't work. */
+function RequireWorkspace({ children }: { children: ReactNode }) {
+  const { workspaces, isLoading, isError, retry } = useWorkspace();
+  if (isLoading) return <FullPageLoading />;
+  if (isError) {
+    return (
+      <main className="mx-auto flex min-h-svh max-w-md flex-col justify-center px-4">
+        <LoadError what="your workspace" onRetry={retry} />
+      </main>
+    );
+  }
+  if (workspaces.length === 0) return <Suspense fallback={<FullPageLoading />}><NoWorkspacePage /></Suspense>;
+  return children;
 }
 
 function GuestOnly({ children }: { children: ReactNode }) {
@@ -86,7 +109,10 @@ function Page({ children }: { children: ReactNode }) {
   }, [key]);
   return (
     <ErrorBoundary key={key}>
-      <Suspense fallback={<PageLoading />}>{children}</Suspense>
+      {/* Remounts with the key, so each new page fades up once (motion item 5) */}
+      <div className="page-enter">
+        <Suspense fallback={<PageLoading />}>{children}</Suspense>
+      </div>
     </ErrorBoundary>
   );
 }
@@ -102,6 +128,8 @@ export default function App() {
       <Route path="/forgot-password" element={<GuestOnly><ForgotPasswordPage /></GuestOnly>} />
       {/* Setup links from the staff console point here; open to anyone holding a link. */}
       <Route path="/set-password" element={<Suspense fallback={<FullPageLoading />}><SetPasswordPage /></Suspense>} />
+      {/* Team invitations (/join#<secret>): open to anyone holding the emailed link. */}
+      <Route path="/join" element={<Suspense fallback={<FullPageLoading />}><JoinPage /></Suspense>} />
       {/* Client approval links (/a#<token>): no sign-in, the token stays in the fragment. */}
       <Route path="/a" element={<Suspense fallback={<FullPageLoading />}><ClientApprovalPage /></Suspense>} />
       {/* Public: anyone holding a certificate number can check it (no account). */}

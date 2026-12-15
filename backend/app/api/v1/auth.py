@@ -89,6 +89,17 @@ def _new_refresh_record(request: Request, user_id) -> tuple[str, RefreshToken]:
     return raw, record
 
 
+async def start_session(db: AsyncSession, request: Request, response: Response, user: User) -> AuthResponse:
+    """Sign in a person who has just proved who they are, and commit."""
+    raw_refresh, record = _new_refresh_record(request, user.id)
+    db.add(record)
+    user.last_login_at = datetime.now(timezone.utc)
+    await db.commit()
+    await db.refresh(user)
+    _set_auth_cookies(response, raw_refresh)
+    return AuthResponse(user=UserResponse.model_validate(user), access_token=create_access_token(str(user.id)))
+
+
 @router.post("/register", response_model=AuthResponse, status_code=status.HTTP_201_CREATED,
              dependencies=[Depends(auth_rate_limit)])
 async def register(req: RegisterRequest, request: Request, response: Response,
@@ -103,6 +114,8 @@ async def register(req: RegisterRequest, request: Request, response: Response,
         password_hash=await hash_password_async(req.password),
         full_name=req.full_name,
         is_active=True,
+        terms_accepted_at=datetime.now(timezone.utc),
+        terms_version=settings.TERMS_VERSION,
     )
     db.add(user)
     await db.flush()
@@ -165,7 +178,13 @@ async def set_password(req: SetPasswordRequest, request: Request, db: AsyncSessi
 
     user.password_hash = await hash_password_async(req.password)
     token.used_at = now
-    # Whoever knew the old password, or held a session, is signed out.
+    # Whoever knew the old password, or held a session, is signed out at once:
+    # access tokens issued before now are refused too.
+    user.sessions_valid_after = datetime.now(timezone.utc)
+    if token.purpose == SetupTokenPurpose.PASSWORD_RESET and token.created_by_user_id is None:
+        # The link was emailed, so only the owner of the address had it. A link
+        # staff created proves nothing: staff saw it.
+        user.email_verified_at = user.email_verified_at or now
     await db.execute(
         update(RefreshToken).where(RefreshToken.user_id == user.id, RefreshToken.is_revoked == False)  # noqa: E712
         .values(is_revoked=True)

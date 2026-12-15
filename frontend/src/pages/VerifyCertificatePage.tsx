@@ -123,6 +123,7 @@ function Genuine({ cert }: { cert: PublicCertificate }) {
     ["Approved by", cert.approver_kind === "client" ? `${cert.approved_by} (client)` : cert.approved_by],
     ["Approved on", when.format(new Date(cert.approved_at))],
     ["Version", String(cert.version)],
+    ...(cert.ai_assisted ? [["Draft", "Started from AI-written text, then approved by a person"] as [string, string]] : []),
   ];
   return (
     <section className={cn("rounded-[var(--radius-tile)] border bg-card", current ? "border-success-border" : "border-warning-border")}>

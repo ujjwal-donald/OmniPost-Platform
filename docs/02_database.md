@@ -38,6 +38,8 @@ The **workspace** is the boundary between customers. Every brand, post, media fi
 | `refresh_tokens` | Login sessions | Only the **SHA-256 hash** of the token is stored, so a database leak cannot be used to log in. Rotated on every refresh; revocable. Records IP and user agent. |
 | `workspaces` | Team / company account: name, unique slug, owner, `allow_self_approval` | The root of all customer data. |
 | `workspace_members` | Which user belongs to which workspace, with role `owner`, `admin` or `member` | One membership per user per workspace (unique constraint). |
+| `workspace_invitations` | Team invitations: address, role, who invited, when it expires, the answer | Only the **SHA-256** of the link's secret is stored. At most one open invitation per address and workspace. Forgotten 90 days after they end. |
+| `invitation_opt_outs` | Addresses that want no more invitations | A keyed hash, never the address. |
 
 ### Content
 

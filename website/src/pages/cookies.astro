@@ -1,0 +1,19 @@
+---
+import Legal from '../layouts/Legal.astro';
+import { site } from '../site';
+---
+<Legal title="Cookie Policy" description={`Which cookies ${site.name} uses and why.`}>
+<h2>The website</h2>
+<p>This website sets no cookies and uses no advertising or tracking tools. It loads fonts from Google Fonts, which receives your IP address as part of the request.</p>
+
+<h2>The app</h2>
+<p>When you sign in to the app, we use two strictly necessary cookies. They are needed for the service to work, so they cannot be switched off.</p>
+<ul>
+<li><strong>Sign-in cookie:</strong> keeps you signed in. Your browser's scripts cannot read it, and it is only sent to our sign-in service.</li>
+<li><strong>Security cookie:</strong> protects your account against forged requests from other websites.</li>
+</ul>
+<p>Both are removed when you sign out or when they expire. We do not use cookies for advertising.</p>
+
+<h2>Questions</h2>
+<p>Write to <a href={`mailto:${site.email}`}>{site.email}</a>.</p>
+</Legal>

@@ -1,16 +1,41 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Link } from "react-router";
 
 import { JOB_STATUS, POST_STATUS, TONE_CLASS, TONE_DOT } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 export function StatusBadge({ status, className }: { status: string; className?: string }) {
   const s = POST_STATUS[status] ?? { label: status, tone: "neutral" as const };
+  const justPublished = useBecame(status, "published");
   return (
-    <span className={cn("inline-flex h-7 items-center gap-2 rounded-full border px-3 text-xs font-medium whitespace-nowrap", TONE_CLASS[s.tone], className)}>
-      <span aria-hidden="true" className={cn("size-1.5 rounded-full", TONE_DOT[s.tone])} />
+    <span
+      className={cn(
+        // Colours fade from one status to the next instead of switching (motion item 10)
+        "inline-flex h-7 items-center gap-2 rounded-full border px-3 text-xs font-medium whitespace-nowrap transition-colors duration-(--dur-slow)",
+        TONE_CLASS[s.tone],
+        className,
+      )}
+    >
+      {status === "published" ? (
+        <svg viewBox="0 0 24 24" aria-hidden="true" className={cn("-ml-0.5 size-3.5 fill-none stroke-current stroke-[2.5]", justPublished && "draw-check")}>
+          <path d="M5 12.5l4.5 4.5L19 7.5" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      ) : (
+        <span aria-hidden="true" className={cn("size-1.5 rounded-full", TONE_DOT[s.tone])} />
+      )}
       {s.label}
     </span>
   );
+}
+
+/** True once `value` changes to `target` while mounted, so lists that load already published don't animate. */
+function useBecame(value: string, target: string): boolean {
+  const first = useRef(value);
+  const [became, setBecame] = useState(false);
+  useEffect(() => {
+    if (value === target && first.current !== target) setBecame(true);
+  }, [value, target]);
+  return became;
 }
 
 export function JobBadge({ status }: { status: string }) {
@@ -94,5 +119,21 @@ export function TileTitle({ children, id }: { children: ReactNode; id?: string }
     <h2 id={id} className="font-display text-[22px] leading-tight font-medium">
       {children}
     </h2>
+  );
+}
+
+/**
+ * Something the workspace's plan doesn't include right now, said the same way
+ * everywhere: it isn't in the plan, or it's paused on our side. Links to the
+ * plan in Settings.
+ */
+export function NotInPlan({ what, className }: { what: string; className?: string }) {
+  return (
+    <p className={cn("m-0 text-[13px] text-muted-foreground", className)}>
+      {what} isn’t available on this workspace right now: it isn’t in your plan, or it’s paused for a while on our side.{" "}
+      <Link to="/settings#plan" className="font-semibold text-foreground underline underline-offset-4">
+        See your plan
+      </Link>
+    </p>
   );
 }

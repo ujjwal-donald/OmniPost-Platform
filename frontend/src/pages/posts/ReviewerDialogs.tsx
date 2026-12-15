@@ -40,7 +40,7 @@ import {
   type SubmitResult,
 } from "@/lib/approvals";
 import { TONE_CLASS, TONE_DOT, ROLE_LABEL } from "@/lib/format";
-import { keys, useMyRole } from "@/lib/queries";
+import { keys, useFeatureOff, useMyRole } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 
 const errorText = (e: unknown) => (e instanceof ApiError ? e.message : "Something went wrong.");
@@ -663,6 +663,8 @@ function LinkStatusChip({ status }: { status: string }) {
 
 function LinkRow({ row, brandName, onResent }: { row: ApprovalLinkRow; brandName: string; onResent: (l: NewLink) => void }) {
   const refresh = useRefreshPost(row.post_id);
+  // Switching client links off also stops the links already sent: no new ones.
+  const linksOff = useFeatureOff("client_approval_links");
   const revoke = useMutation({
     mutationFn: () => api(`/approval-links/${row.id}`, { method: "DELETE" }),
     onSuccess: () => {
@@ -695,7 +697,7 @@ function LinkRow({ row, brandName, onResent }: { row: ApprovalLinkRow; brandName
           <X aria-hidden="true" /> Revoke
         </Button>
       )}
-      {row.can_resend && (
+      {row.can_resend && !linksOff && (
         <Button size="sm" variant="outline" onClick={() => resend.mutate()} disabled={resend.isPending}>
           <RotateCw aria-hidden="true" /> Resend
         </Button>
@@ -714,6 +716,7 @@ export function ReviewPanel({ post, brandName, canManage }: { post: Post; brandN
   const [shareOpen, setShareOpen] = useState(false);
   const [remindOpen, setRemindOpen] = useState(false);
   const [resent, setResent] = useState<NewLink | null>(null);
+  const linksOff = useFeatureOff("client_approval_links");
 
   // A client may answer while this screen is open: refresh the post with the links.
   const decided = links.data?.some((l) => l.status === "approved" || l.status === "changes_requested");
@@ -761,9 +764,11 @@ export function ReviewPanel({ post, brandName, canManage }: { post: Post; brandN
             <Button size="sm" variant="outline" onClick={() => setReassignOpen(true)}>
               Change reviewer
             </Button>
-            <Button size="sm" variant="outline" onClick={() => setShareOpen(true)}>
-              <Link2 aria-hidden="true" /> Share with client
-            </Button>
+            {!linksOff && (
+              <Button size="sm" variant="outline" onClick={() => setShareOpen(true)}>
+                <Link2 aria-hidden="true" /> Share with client
+              </Button>
+            )}
           </div>
         )}
       </div>

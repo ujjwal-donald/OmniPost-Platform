@@ -29,6 +29,8 @@ export const fmtShort = (iso?: string | null) => {
   return `${t.getDate()} ${MONTHS[t.getMonth()]}`;
 };
 export const limitText = (v: number | null | undefined) => (v === null || v === undefined ? "Unlimited" : num(v));
+/** A share of a limit. Small but real use never reads as 0%. */
+export const shareText = (percent: number, used: number) => (used > 0 && percent < 0.1 ? "under 0.1%" : `${percent}%`);
 /** What a feature value reads as: Off, On, a number or Unlimited. */
 export const valueText = (type: string, enabled: boolean, limit: number | null | undefined) =>
   !enabled ? "Off" : type === "limit" ? limitText(limit) : "On";
@@ -263,12 +265,13 @@ export function changeRows(changes: Record<string, unknown>): { rows: DiffRow[];
 const ACTION_TEXT: Record<string, string> = {
   CREATE: "created", UPDATE: "updated", DELETE: "removed", PUBLISH: "published", SUBMIT: "submitted",
   APPROVE: "approved", REJECT: "rejected", SCHEDULE: "scheduled", CONNECT: "connected", DISCONNECT: "disconnected",
-  INVITE: "added", ROLE_CHANGE: "changed the role on", VIEW: "opened", SUSPEND: "suspended", REACTIVATE: "reactivated",
+  INVITE: "added or invited", ROLE_CHANGE: "changed the role on", VIEW: "opened", SUSPEND: "suspended", REACTIVATE: "reactivated",
   PLAN_CHANGE: "changed the plan of", FEATURE_CHANGE: "changed a feature on", SETTING_CHANGE: "changed",
   OWNERSHIP_TRANSFER: "transferred ownership of", SETUP_LINK: "issued a setup link for",
   FORCE_LOGOUT: "signed out every session of", ALERT_UPDATE: "updated an alert on",
   SHARE_LINK: "shared a client approval link for", REVOKE_LINK: "revoked a client approval link for",
   ASSIGN: "changed the reviewer of", CONTACT_CHANGE: "changed a client contact on",
+  INVITE_ACCEPT: "accepted", INVITE_DECLINE: "declined", INVITE_CANCEL: "cancelled",
 };
 export const AUDIT_ACTIONS = Object.keys(ACTION_TEXT);
 
@@ -276,7 +279,7 @@ const ENTITY_TEXT: Record<string, string> = {
   Workspace: "a workspace", WorkspaceMember: "a member", WorkspaceFeatureOverride: "a workspace feature",
   User: "a login", Plan: "a plan", PlanFeature: "a plan value", Feature: "a feature switch",
   PlatformSetting: "a platform setting", CaptionTemplate: "a Smart Template", Post: "a post",
-  BrandContact: "a client contact",
+  BrandContact: "a client contact", WorkspaceInvitation: "a team invitation",
 };
 
 export function TrailItem({ a }: { a: AuditRow }) {

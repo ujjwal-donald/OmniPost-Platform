@@ -18,7 +18,7 @@ from uuid import UUID
 
 import filetype
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile, status
-from PIL import Image
+from PIL import Image, ImageOps
 from starlette.concurrency import run_in_threadpool
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -37,7 +37,7 @@ from app.models import (
 )
 from app.schemas.schemas import MediaReorderRequest, MediaUploadResponse, MessageResponse
 from app.services.features import enforce_limit, require_feature
-from app.services.storage import delete_unreferenced_files, get_storage
+from app.services.storage import delete_unreferenced_files, display_key, get_storage, stored_keys
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/media", tags=["Media"])
@@ -47,20 +47,63 @@ _MB = 1024 * 1024
 
 def _strip_exif(data: bytes, ext: str) -> bytes:
     """Re-encode an image without metadata. GIFs skipped (animation would
-    flatten; GIF carries no EXIF). Best-effort — failure keeps the original."""
+    flatten; GIF carries no EXIF). Best-effort — failure keeps the original.
+
+    Phones store most photos sideways plus an EXIF Orientation tag saying how
+    to turn them. Dropping the tag alone left those photos sideways on
+    Facebook (2026-12-15), so the pixels are turned upright first. The colour
+    profile is kept: it is not personal data, and without it phone colours
+    shift. JPEG/WEBP are saved at high quality (Pillow's default 75 visibly
+    softened photos)."""
     if ext == ".gif":
         return data
     try:
         img = Image.open(io.BytesIO(data))
         fmt = img.format
+        icc_profile = img.info.get("icc_profile")
+        img = ImageOps.exif_transpose(img)  # upright pixels, Orientation tag consumed
         if fmt == "JPEG" and img.mode not in ("RGB", "L"):
             img = img.convert("RGB")
+        options = {"quality": 95} if fmt in ("JPEG", "WEBP") else {}
+        if icc_profile:
+            options["icc_profile"] = icc_profile
         clean = io.BytesIO()
-        img.save(clean, format=fmt)  # no exif kwarg = metadata dropped
+        img.save(clean, format=fmt, **options)  # no exif kwarg = metadata dropped
         return clean.getvalue()
     except Exception as exc:  # noqa: BLE001
         logger.warning(f"[Media] EXIF strip failed: {exc}")
         return data
+
+
+DISPLAY_MAX_EDGE = 1600  # px: sharp on a big screen, a fraction of a phone photo's size
+
+
+def _display_copy(data: bytes, ext: str) -> bytes | None:
+    """A smaller copy of a photo for the app's screens, or None when the
+    photo is already small enough (or a GIF, or unreadable).
+
+    Every list, calendar tile and preview used to download the full photo,
+    often 4-8 MB (2026-12-15). Publishing still uses the original. Same
+    format as the original, so format checks on the link (LinkedIn and WEBP)
+    still see what will be published."""
+    if ext == ".gif":
+        return None
+    try:
+        img = Image.open(io.BytesIO(data))
+        if max(img.size) <= DISPLAY_MAX_EDGE:
+            return None
+        fmt = img.format
+        icc_profile = img.info.get("icc_profile")
+        img.thumbnail((DISPLAY_MAX_EDGE, DISPLAY_MAX_EDGE), Image.Resampling.LANCZOS)
+        options = {"quality": 85} if fmt in ("JPEG", "WEBP") else {"optimize": True} if fmt == "PNG" else {}
+        if icc_profile:
+            options["icc_profile"] = icc_profile
+        out = io.BytesIO()
+        img.save(out, format=fmt, **options)
+        return out.getvalue()
+    except Exception as exc:  # noqa: BLE001 — screens fall back to the original
+        logger.warning(f"[Media] display copy failed: {exc}")
+        return None
 
 
 async def read_validated_upload(file: UploadFile, *, images_only: bool = False) -> tuple[bytes, str, str, MediaType]:
@@ -157,16 +200,29 @@ async def upload_media(
     await enforce_limit(db, brand.workspace_id, "max_storage_mb", megabytes_after_upload, adding=0,
                         message="This upload would go over your plan's media storage limit.")
 
-    storage_key = f"media/{uuid_mod.uuid4().hex}{ext}"
-    await run_in_threadpool(get_storage().save, storage_key, data)  # S3 upload: blocking I/O
+    name = uuid_mod.uuid4().hex
+    storage_key = f"media/{name}{ext}"
+    small = await run_in_threadpool(_display_copy, data, ext) if media_type == MediaType.IMAGE else None
+    small_key = f"media/{name}-display{ext}" if small else None
+    storage = get_storage()
+    await run_in_threadpool(storage.save, storage_key, data)  # S3 upload: blocking I/O
+    if small:
+        try:
+            await run_in_threadpool(storage.save, small_key, small)
+        except Exception:  # noqa: BLE001 — screens show the original instead
+            logger.warning("could not save the display copy of %s", storage_key, exc_info=True)
+            small_key = None
 
+    meta = {"original_filename": filename, "file_size": len(data), "mime": mime}
+    if small_key:
+        meta["display_key"] = small_key
     media_id = uuid_mod.uuid4()
-    db.add(PostMedia(
+    item = PostMedia(
         id=media_id, post_id=post.id, storage_key=storage_key,
         media_type=media_type, alt_text=alt_text,
-        sort_order=len(post.media),
-        meta={"original_filename": filename, "file_size": len(data), "mime": mime},
-    ))
+        sort_order=len(post.media), meta=meta,
+    )
+    db.add(item)
     await db.flush()
     await db.refresh(post, ["media"])
     await _invalidate_if_approved(post, user, db, "Media added after approval; reset to draft.")
@@ -177,12 +233,13 @@ async def upload_media(
     try:
         await db.commit()
     except Exception:
-        await run_in_threadpool(get_storage().delete, storage_key)  # don't leave the file behind if the row failed
+        for key in stored_keys(item):  # don't leave the files behind if the row failed
+            await run_in_threadpool(storage.delete, key)
         raise
 
     return MediaUploadResponse(
         id=media_id,
-        media_url=get_storage().display_url(storage_key),
+        media_url=storage.display_url(display_key(item)),
         media_type=media_type.value,
         metadata={"original_filename": filename, "file_size": len(data), "mime": mime},
     )
@@ -227,11 +284,11 @@ async def delete_media(media_id: UUID, db: AsyncSession = Depends(get_db),
     post = await get_post_access(item.post_id, db, user)
     assert_editable(post)
 
-    file_key = item.storage_key
+    file_keys = stored_keys(item)
     await db.delete(item)
     await db.flush()
     await db.refresh(post, ["media"])
     await _invalidate_if_approved(post, user, db, "Media removed after approval; reset to draft.")
     await db.commit()
-    await delete_unreferenced_files(db, [file_key])  # after the commit (DB-18)
+    await delete_unreferenced_files(db, file_keys)  # after the commit (DB-18)
     return MessageResponse(message="Media deleted.")

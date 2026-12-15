@@ -1,7 +1,7 @@
 /** In-app notifications (D10): an unread badge polled every 30 s, a list on click. */
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Bell, CheckCheck } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -19,6 +19,7 @@ export function NotificationBell({ side, className }: { side: "right" | "bottom"
   const qc = useQueryClient();
   const navigate = useNavigate();
   const count = unread.data?.unread ?? 0;
+  const ring = useRingOnNew(unread.data?.unread);
 
   const refresh = () => {
     qc.invalidateQueries({ queryKey: approvalKeys.unread(workspace?.id) });
@@ -37,6 +38,7 @@ export function NotificationBell({ side, className }: { side: "right" | "bottom"
     if (!n.read_at) markRead.mutate(n.id);
     setOpen(false);
     if (n.post_id) navigate(`/posts/${n.post_id}`);
+    else if (n.type.startsWith("invitation_")) navigate("/settings#team");
   }
 
   const items = list.data?.items ?? [];
@@ -46,12 +48,14 @@ export function NotificationBell({ side, className }: { side: "right" | "bottom"
         aria-label={count ? `Notifications, ${count} unread` : "Notifications"}
         className={cn(
           "relative grid size-10 place-items-center rounded-[10px] text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+          ring.ringing && "bell-ring",
           className,
         )}
+        onAnimationEnd={(e) => e.animationName === "bell-ring" && ring.done()}
       >
         <Bell className="size-5" strokeWidth={1.5} aria-hidden="true" />
         {count > 0 && (
-          <span className="absolute top-1 right-1 grid h-4 min-w-4 place-items-center rounded-full bg-primary px-1 text-[10px] leading-none font-medium text-primary-foreground">
+          <span className="bell-count absolute top-1 right-1 grid h-4 min-w-4 place-items-center rounded-full bg-primary px-1 text-[10px] leading-none font-medium text-primary-foreground">
             {count > 99 ? "99+" : count}
           </span>
         )}
@@ -74,7 +78,7 @@ export function NotificationBell({ side, className }: { side: "right" | "bottom"
         <div className="max-h-[60svh] overflow-y-auto">
           {list.isLoading && <p className="m-0 px-3 py-6 text-center text-sm text-muted-foreground">Loading…</p>}
           {!list.isLoading && items.length === 0 && (
-            <p className="m-0 px-3 py-6 text-center text-sm text-muted-foreground">Nothing yet. Approvals and client answers show up here.</p>
+            <p className="m-0 px-3 py-6 text-center text-sm text-muted-foreground">Nothing yet. Approvals, client answers and people joining show up here.</p>
           )}
           {items.map((n) => (
             <DropdownMenuItem
@@ -96,4 +100,19 @@ export function NotificationBell({ side, className }: { side: "right" | "bottom"
       </DropdownMenuContent>
     </DropdownMenu>
   );
+}
+
+/**
+ * Rings the bell once when the unread count goes up after the first load
+ * (never on page load, never in a loop). `done` clears it so the next rise rings again.
+ */
+function useRingOnNew(count: number | undefined) {
+  const seen = useRef<number | null>(null);
+  const [ringing, setRinging] = useState(false);
+  useEffect(() => {
+    if (count === undefined) return; // not loaded yet
+    if (seen.current !== null && count > seen.current) setRinging(true);
+    seen.current = count;
+  }, [count]);
+  return { ringing, done: () => setRinging(false) };
 }

@@ -62,6 +62,9 @@ class Post(Base):
     # IANA zone for reminder text (0009). Only meaningful while pending.
     approval_due_at = Column(DateTime(timezone=True), nullable=True)
     approval_due_tz = Column(String(50), nullable=True)
+    # AI-written text was saved into this post at least once (0014). Provenance,
+    # not content: it is not part of the content hash. Details: ai_generations.
+    ai_assisted = Column(Boolean, nullable=False, server_default="false", default=False)
     created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
     updated_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now())
 

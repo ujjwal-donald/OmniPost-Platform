@@ -9,7 +9,7 @@
  */
 import { expect, test, type Page } from "@playwright/test";
 
-import { confirmSlip, expectNoSideways, finishSlip, newAccount, newBrandAndPost, open, signIn, watchErrors } from "./helpers";
+import { confirmSlip, expectNoSideways, finishSlip, newAccount, newBrandAndPost, open, runUsageCheck, signIn, watchErrors } from "./helpers";
 import { STAFF } from "./paths";
 
 const STAFF_HOME = /What needs a look|Workspaces|Logins/;
@@ -46,6 +46,7 @@ test("every staff page opens cleanly", async ({ page, request }) => {
     ["/admin/features", /Feature switches/],
     ["/admin/templates", /Smart Templates/],
     ["/admin/usage", /^Usage/],
+    ["/admin/alerts", /^Alerts/],
     ["/admin/audit", /Audit trail/],
     ["/admin/settings", /Platform settings/],
   ];
@@ -58,6 +59,47 @@ test("every staff page opens cleanly", async ({ page, request }) => {
   // The customer's post is listed for staff (viewing it is recorded in their audit log).
   await open(page, `/admin/workspaces/${customer.workspaceId}/posts`);
   await expect(page.getByText("Morning croissants").first()).toBeVisible();
+  expect(errors, "script errors").toEqual([]);
+});
+
+// ── Alerts ─────────────────────────────────────────────────────────────
+test("alerts: the nightly check flags a workspace above its plan; staff acknowledge, then resolve", async ({ page, request }) => {
+  onlyIn("chrome");   // the check runs over every workspace in the shared test database
+  const errors = watchErrors(page);
+  const name = `Over ${unique()}`;
+  const customer = await newAccount(request, name);
+  const headers = { Authorization: `Bearer ${customer.token}` };
+  for (const brand of ["First", "Second"]) {
+    const r = await request.post(`/api/v1/workspaces/${customer.workspaceId}/brands`, { headers, data: { name: brand } });
+    expect(r.status(), await r.text()).toBe(201);
+  }
+  await staffSignIn(page);
+  // Free allows one brand; this workspace has two.
+  await open(page, `/admin/workspaces/${customer.workspaceId}`);
+  await page.getByRole("button", { name: "Change plan" }).click();
+  await page.locator("dialog[open]").getByLabel("New plan", { exact: true }).selectOption("free");
+  await confirmSlip(page, "Change plan");
+  await finishSlip(page);
+  runUsageCheck();
+
+  await open(page, "/admin/alerts");
+  await expect(page.getByRole("heading", { name: /^Alerts/ }).first()).toBeVisible();
+  await expectNoSideways(page, "/admin/alerts");
+  const row = page.getByRole("row").filter({ hasText: name });
+  await expect(row).toContainText("Above its plan");
+  await expect(row).toContainText("the plan allows 1");
+  await row.getByRole("button", { name: "Acknowledge" }).click();
+  await confirmSlip(page, "Acknowledge");
+  await finishSlip(page);
+  await expect(row).toContainText("Acknowledged");
+  await expect(row.getByRole("button", { name: "Acknowledge" })).toHaveCount(0);
+
+  await row.getByRole("button", { name: "Resolve" }).click();
+  await confirmSlip(page, "Resolve");
+  await finishSlip(page);
+  await expect(page.getByRole("row").filter({ hasText: name })).toHaveCount(0);   // off the open list
+  await page.getByRole("group", { name: "Show" }).getByText("Resolved", { exact: true }).click();
+  await expect(page.getByRole("row").filter({ hasText: name })).toContainText("Resolved: Browser test");
   expect(errors, "script errors").toEqual([]);
 });
 

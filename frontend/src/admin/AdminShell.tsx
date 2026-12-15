@@ -14,7 +14,7 @@ import { SlipProvider } from "./ChangeSlip";
 import { CrumbsContext, labelTableCells, type Crumb } from "./ui";
 
 const GROUPS: [string, [string, string][]][] = [
-  ["Watch", [["/admin", "Overview"], ["/admin/usage", "Usage"], ["/admin/audit", "Audit trail"]]],
+  ["Watch", [["/admin", "Overview"], ["/admin/usage", "Usage"], ["/admin/alerts", "Alerts"], ["/admin/audit", "Audit trail"]]],
   ["Customers", [["/admin/workspaces", "Workspaces"], ["/admin/users", "Logins"]]],
   ["Product", [["/admin/plans", "Plans and limits"], ["/admin/features", "Feature switches"], ["/admin/templates", "Smart Templates"], ["/admin/settings", "Platform settings"]]],
 ];
@@ -30,6 +30,7 @@ export function AdminShell() {
   const overview = useOverview();
   const problems = useAdmin<UsageReport>(["usage-problems"], "/usage", { problems_only: true, limit: 1 });
   const problemCount = problems.data?.total ?? 0;
+  const openAlerts = overview.data?.open_alerts ?? 0;
 
   // A new screen: close the menu and start at the top.
   useEffect(() => {
@@ -74,15 +75,16 @@ export function AdminShell() {
       <a className="skip" href="#admin-main">Skip to content</a>
       <div className={menuOpen ? "app is-menu-open" : "app"} onClick={(e) => { if (menuOpen && !(e.target as HTMLElement).closest(".side, .menu-btn")) setMenuOpen(false); }}>
         <aside className="side" id="admin-side" aria-label="Staff console">
-          <Link className="brand" to="/admin" aria-label={`${PRODUCT_NAME} staff console, overview`}>
+          <Link className="brand" to="/admin">
             <span className="brand__mark" aria-hidden="true">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M8.5 8.5a4.5 4.5 0 1 0 0 7c1.8-1.4 5.2-5.6 7-7a4.5 4.5 0 1 1 0 7c-1.8-1.4-5.2-5.6-7-7z" />
               </svg>
             </span>
             <span className="brand__text">
-              <b>{PRODUCT_NAME}</b>
+              <b>{PRODUCT_NAME}</b>{" "}
               <span>Staff console</span>
+              <span className="visually-hidden">, overview</span>
             </span>
           </Link>
           <nav className="nav" aria-label="Main">
@@ -95,6 +97,9 @@ export function AdminShell() {
                       {label}
                       {to === "/admin/usage" && problemCount > 0 && (
                         <span className="count" aria-label={`${problemCount} workspaces to check`}>{problemCount}</span>
+                      )}
+                      {to === "/admin/alerts" && openAlerts > 0 && (
+                        <span className="count" aria-label={`${openAlerts} open alerts`}>{openAlerts}</span>
                       )}
                     </NavLink>
                   </li>

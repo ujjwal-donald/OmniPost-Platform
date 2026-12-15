@@ -1,4 +1,5 @@
 from celery import Celery
+from celery.schedules import crontab
 
 from app.config import settings
 from app.core.observability import init_error_reporting
@@ -17,6 +18,7 @@ celery_app = Celery(
         "app.workers.tasks.approvals",
         "app.workers.tasks.monitoring",
         "app.workers.tasks.email",
+        "app.workers.tasks.usage",
     ],
 )
 
@@ -79,6 +81,10 @@ celery_app.conf.update(
             "task": "app.workers.tasks.email.cleanup_email_outbox",
             "schedule": 24 * 3600.0,
         },
+        "cleanup-invitations": {
+            "task": "app.workers.tasks.email.cleanup_invitations",
+            "schedule": 24 * 3600.0,
+        },
         "cleanup-notifications": {
             "task": "app.workers.tasks.approvals.cleanup_notifications",
             "schedule": 24 * 3600.0,
@@ -87,6 +93,12 @@ celery_app.conf.update(
         "check-publishing-health": {
             "task": "app.workers.tasks.monitoring.check_publishing_health",
             "schedule": 5 * 60.0,
+        },
+        # Yesterday's usage into usage_daily, and the staff alerts it raises.
+        # 00:30 UTC = 06:00 in India, before anyone opens the staff console.
+        "count-daily-usage": {
+            "task": "app.workers.tasks.usage.count_daily_usage",
+            "schedule": crontab(minute=30, hour=0),
         },
     },
 )

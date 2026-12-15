@@ -24,6 +24,7 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { deadlineHourPresets, describeHours, useDeadlineOptions } from "@/lib/approvals";
 import { api, ApiError, type Brand } from "@/lib/api";
+import { BANNED_TERMS_MAX, bannedTermsText, parseBannedTerms } from "@/lib/bannedTerms";
 import { humanize } from "@/lib/format";
 import { keys, useMyRole, useTemplates } from "@/lib/queries";
 import { useWorkspace } from "@/lib/workspace";
@@ -41,7 +42,7 @@ const LANGUAGES = [
   { code: "kn", label: "Kannada" },
 ];
 
-type BrandForm = { name: string; industry: string; target_audience: string; tone_of_voice: string; language: string };
+type BrandForm = { name: string; industry: string; target_audience: string; tone_of_voice: string; language: string; banned_terms: string };
 
 function toForm(b?: Brand): BrandForm {
   return {
@@ -50,6 +51,7 @@ function toForm(b?: Brand): BrandForm {
     target_audience: b?.target_audience ?? "",
     tone_of_voice: b?.tone_of_voice ?? "",
     language: b?.language ?? "en",
+    banned_terms: bannedTermsText(b?.brand_guidelines),
   };
 }
 
@@ -74,7 +76,7 @@ export function BrandsPage() {
   });
 
   return (
-    <BentoGrid>
+    <BentoGrid className="stagger">
       <div className="md:col-span-12">
         <PageHeader
           eyebrow="Who you post for — each brand has its own voice"
@@ -177,6 +179,9 @@ function BrandDialog({ brand, onClose }: { brand?: Brand; onClose: () => void })
   const fileRef = useRef<HTMLInputElement>(null);
   const industries = useTemplates({}).data?.industries ?? [];
 
+  const bannedTerms = parseBannedTerms(form.banned_terms);
+  const tooManyTerms = bannedTerms.length > BANNED_TERMS_MAX;
+
   const refresh = () => qc.invalidateQueries({ queryKey: keys.brands(workspace?.id) });
   const body = () => ({
     name: form.name.trim(),
@@ -185,13 +190,22 @@ function BrandDialog({ brand, onClose }: { brand?: Brand; onClose: () => void })
     tone_of_voice: form.tone_of_voice.trim() || null,
     language: form.language,
   });
+  /** The API replaces the guidelines as a whole, so every other key (the palette…)
+   * is read fresh and sent back with the new words. Nothing is sent if they didn't change. */
+  const guidelines = async () => {
+    if (bannedTerms.join(", ") === bannedTermsText(brand?.brand_guidelines)) return {};
+    const current = brand ? (await api<Brand>(`/brands/${brand.id}`)).brand_guidelines : null;
+    return { brand_guidelines: { ...current, banned_terms: bannedTerms } };
+  };
   const onError = (e: unknown) => toast.error(e instanceof ApiError ? e.message : "Couldn’t save.");
 
   const save = useMutation({
-    mutationFn: () =>
-      brand
-        ? api<Brand>(`/brands/${brand.id}`, { method: "PATCH", body: body() })
-        : api<Brand>(`/workspaces/${workspace!.id}/brands`, { method: "POST", body: body() }),
+    mutationFn: async () => {
+      const data = { ...body(), ...(await guidelines()) };
+      return brand
+        ? api<Brand>(`/brands/${brand.id}`, { method: "PATCH", body: data })
+        : api<Brand>(`/workspaces/${workspace!.id}/brands`, { method: "POST", body: data });
+    },
     onSuccess: (b) => {
       toast.success(brand ? "Brand updated." : "Brand added.");
       refresh();
@@ -283,6 +297,24 @@ function BrandDialog({ brand, onClose }: { brand?: Brand; onClose: () => void })
               className="h-11"
             />
           </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="b-avoid">Words to avoid</Label>
+            <Textarea
+              id="b-avoid"
+              rows={2}
+              maxLength={2000}
+              value={form.banned_terms}
+              onChange={(e) => setForm({ ...form, banned_terms: e.target.value })}
+              placeholder="e.g. cheap, guaranteed, best in town"
+              aria-describedby="b-avoid-help"
+              aria-invalid={tooManyTerms || undefined}
+            />
+            <span id="b-avoid-help" role="status" className={tooManyTerms ? "text-[13px] text-danger" : "text-[13px] text-muted-foreground"}>
+              {tooManyTerms
+                ? `That’s ${bannedTerms.length} words or phrases. Keep it to ${BANNED_TERMS_MAX}.`
+                : "Separate words or phrases with commas. AI writing is told not to use them, and warns you if one slips in."}
+            </span>
+          </div>
           {brand && (
             <div className="flex items-center gap-3">
               <BrandLogo brand={brand} className="size-12 rounded-[14px] text-sm" />
@@ -308,7 +340,7 @@ function BrandDialog({ brand, onClose }: { brand?: Brand; onClose: () => void })
           <Button variant="outline" onClick={onClose}>
             Cancel
           </Button>
-          <Button onClick={() => save.mutate()} disabled={!form.name.trim() || save.isPending}>
+          <Button onClick={() => save.mutate()} disabled={!form.name.trim() || tooManyTerms || save.isPending}>
             {brand ? "Save" : "Add brand"}
           </Button>
         </DialogFooter>

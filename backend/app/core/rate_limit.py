@@ -72,17 +72,27 @@ async def workspace_rate_limit(request: Request) -> None:
 # during an attack. Like the auth limiter, they fail open if Redis is down:
 # the tokens are 256-bit, so the limiter is a cost control, not the
 # security boundary.
-async def public_link_rate_limit(request: Request, db=Depends(get_db)) -> None:
+async def _public_ip_limit(request: Request, db, *, setting: str, bucket: str) -> None:
     from app.services.platform_settings import get_setting
 
     try:
-        per_minute = await get_setting(db, "public_approval_requests_per_minute_per_ip")
-        allowed, retry_after = await _hit(f"pub:ip:{client_ip(request)}", per_minute, 60)
+        per_minute = await get_setting(db, setting)
+        allowed, retry_after = await _hit(f"{bucket}:{client_ip(request)}", per_minute, 60)
     except Exception:  # noqa: BLE001
         return
     if not allowed:
         raise HTTPException(status_code=429, detail="Too many requests. Please wait a minute and try again.",
                             headers={"Retry-After": str(retry_after)})
+
+
+async def public_link_rate_limit(request: Request, db=Depends(get_db)) -> None:
+    await _public_ip_limit(request, db, setting="public_approval_requests_per_minute_per_ip", bucket="pub:ip")
+
+
+async def invitation_rate_limit(request: Request, db=Depends(get_db)) -> None:
+    """Its own bucket: people joining from one office must not be blocked by
+    (or block) clients opening approval pages from the same address."""
+    await _public_ip_limit(request, db, setting="invitation_requests_per_minute_per_ip", bucket="inv:ip")
 
 
 async def public_decide_rate_limit(db, raw_token: str) -> None:

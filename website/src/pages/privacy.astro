@@ -1,0 +1,59 @@
+---
+import Legal from '../layouts/Legal.astro';
+import { site } from '../site';
+---
+<Legal title="Privacy Policy" description={`How ${site.company} collects, uses and protects personal data in ${site.name}.`}>
+<p>This policy explains what personal data {site.company} ("we") collects when you use the {site.name} website and app, why we use it, and the choices you have. It is written for the Digital Personal Data Protection Act, 2023 (India) and applies to everyone who uses our service, including clients who approve posts from a link.</p>
+
+<h2>1. Who is responsible</h2>
+<p>{site.company}, {site.address}, is the data fiduciary for personal data processed under this policy. When an agency uses {site.name} to manage its own clients' content, the agency decides what it uploads, and we process that content on the agency's behalf.</p>
+
+<h2>2. What we collect</h2>
+<ul>
+<li><strong>Account details:</strong> your name, email address and a one-way hash of your password. We never store your password itself.</li>
+<li><strong>Workspace content:</strong> brands, posts, captions, images and videos, templates and calendars that you and your team create.</li>
+<li><strong>Client contacts:</strong> names and email addresses of client contacts that you add so they can receive approval links and reminders.</li>
+<li><strong>Approval records:</strong> who approved or asked for changes, when, and which version of the post — kept as approval certificates.</li>
+<li><strong>Connected social accounts:</strong> when you connect Facebook, Instagram or LinkedIn, we store the account name and the access keys the platform gives us, encrypted.</li>
+<li><strong>Technical data:</strong> IP address, browser type and timestamps, used for security, rate limiting and audit logs.</li>
+<li><strong>Messages to us:</strong> what you send through the contact form or by email.</li>
+</ul>
+
+<h2>3. Why we use it</h2>
+<ul>
+<li>To run the service: create posts, send approval links and reminders, publish to the platforms you choose, and show results.</li>
+<li>To keep it secure: prevent abuse, protect accounts and keep an audit trail.</li>
+<li>To reply to you and send important service notices.</li>
+</ul>
+<p>We do not sell personal data, and we do not use your content to advertise to anyone.</p>
+
+<h2>4. Consent and your choices</h2>
+<p>We process personal data on the basis of your consent, given when you create an account or send us a message, and for legitimate uses allowed by law, such as keeping the service secure. You can withdraw consent at any time by deleting your account or writing to us; this does not affect processing that happened before.</p>
+
+<h2>5. Who we share it with</h2>
+<ul>
+<li><strong>Social platforms you connect</strong> (Meta and LinkedIn), only to publish the posts you schedule and read back their status.</li>
+<li><strong>Service providers</strong> that host our servers, store media and send our emails, under contracts that require them to protect the data.</li>
+<li><strong>Your clients</strong> receive the posts you send them for approval.</li>
+<li><strong>Authorities</strong>, only when the law requires it.</li>
+</ul>
+<p>Our website loads its fonts from Google Fonts, which receives your IP address when the page loads. The website itself sets no cookies.</p>
+
+<h2>6. How long we keep it</h2>
+<p>We keep account and workspace data while your account is active. When you delete your account, we delete or anonymise your personal data within 30 days, except records we must keep by law. Approval certificates may be kept longer where an agency needs them as proof of an approval, and then only with the minimum details.</p>
+
+<h2>7. How we protect it</h2>
+<p>We use encrypted connections, encrypt connected social account keys, hash passwords, keep each workspace's data separate, and log important actions. See our <a href="/security">Security page</a>.</p>
+
+<h2>8. Your rights</h2>
+<p>You can ask to access, correct, complete, update or erase your personal data, and you can nominate another person to exercise these rights for you if you are unable to. Write to {site.email} and we will respond within the time the law allows. See also <a href="/data-deletion">how to delete your data</a>.</p>
+
+<h2>9. Grievance officer</h2>
+<p>If you have a concern about how we handle your data, contact our grievance officer: <strong>{site.grievanceOfficer}</strong>, <a href={`mailto:${site.grievanceEmail}`}>{site.grievanceEmail}</a>. If you are not satisfied with our response, you may complain to the Data Protection Board of India.</p>
+
+<h2>10. Children</h2>
+<p>{site.name} is for businesses and is not meant for anyone under 18. We do not knowingly collect children's data.</p>
+
+<h2>11. Changes</h2>
+<p>If we change this policy, we will update the date at the top and, for important changes, tell account holders by email.</p>
+</Legal>

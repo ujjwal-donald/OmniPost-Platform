@@ -2,7 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
-import { authApi, onSessionChange, refreshSession, setAccessToken, type User } from "./api";
+import { authApi, onSessionChange, refreshSession, setAccessToken, type Schemas, type User } from "./api";
 import { useTheme, type Theme } from "./theme";
 
 type AuthStatus = "loading" | "signed-in" | "signed-out";
@@ -12,7 +12,9 @@ type AuthContextValue = {
   user: User | null;
   /** Resolves with the signed-in user, so the caller can route staff to the console. */
   login: (email: string, password: string) => Promise<User>;
-  register: (fullName: string, email: string, password: string) => Promise<void>;
+  register: (fullName: string, email: string, password: string, acceptTerms: boolean) => Promise<void>;
+  /** Continue as the person the API has just signed in (a new login made from an invitation). */
+  adopt: (session: Schemas["AuthResponse"]) => void;
   logout: () => Promise<void>;
   /** Apply a theme now and save it to the account, so it comes back on the next login. */
   setThemePreference: (theme: Theme) => void;
@@ -83,10 +85,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return res.user;
   }, [signIn]);
 
-  const register = useCallback(async (fullName: string, email: string, password: string) => {
-    const res = await authApi.register(fullName, email, password);
+  const register = useCallback(async (fullName: string, email: string, password: string, acceptTerms: boolean) => {
+    const res = await authApi.register(fullName, email, password, acceptTerms);
     setAccessToken(res.access_token);
     signIn(res.user);
+  }, [signIn]);
+
+  const adopt = useCallback((session: Schemas["AuthResponse"]) => {
+    setAccessToken(session.access_token);
+    signIn(session.user);
   }, [signIn]);
 
   const logout = useCallback(async () => {
@@ -114,8 +121,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ status, user, login, register, logout, setThemePreference, setEmailNotifications }),
-    [status, user, login, register, logout, setThemePreference, setEmailNotifications],
+    () => ({ status, user, login, register, adopt, logout, setThemePreference, setEmailNotifications }),
+    [status, user, login, register, adopt, logout, setThemePreference, setEmailNotifications],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

@@ -4,18 +4,14 @@ import { Link, useNavigate } from "react-router";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PasswordMeter } from "@/components/PasswordMeter";
 import { Label } from "@/components/ui/label";
 import { ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { passwordProblem } from "@/lib/password";
+import { PRIVACY_URL, TERMS_URL } from "@/lib/product";
 
 import { AuthLayout } from "./AuthLayout";
-
-// Mirrors backend RegisterRequest: 8+ characters, at most 72 bytes (bcrypt).
-function passwordProblem(pw: string): string | null {
-  if (pw.length < 8) return "Use at least 8 characters.";
-  if (new TextEncoder().encode(pw).length > 72) return "That password is too long (72 bytes at most).";
-  return null;
-}
 
 export function RegisterPage() {
   const { register } = useAuth();
@@ -24,6 +20,7 @@ export function RegisterPage() {
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [agreed, setAgreed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -37,9 +34,13 @@ export function RegisterPage() {
       setError(problem);
       return;
     }
+    if (!agreed) {
+      setError("Please agree to the Terms of Service and Privacy Policy to create your account.");
+      return;
+    }
     setBusy(true);
     try {
-      await register(fullName.trim(), email.trim(), password);
+      await register(fullName.trim(), email.trim(), password, agreed);
       navigate("/", { replace: true });
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Could not create your account. Please try again.");
@@ -94,19 +95,45 @@ export function RegisterPage() {
             onChange={(e) => setPassword(e.target.value)}
             className="h-11"
           />
+          <PasswordMeter password={password} />
           <p id="pw-hint" className={pwHint ? "text-xs text-destructive" : "text-xs text-muted-foreground"}>
             {pwHint ?? "At least 8 characters."}
           </p>
+        </div>
+        <div className="flex items-start gap-2.5">
+          <input
+            id="agree"
+            type="checkbox"
+            required
+            checked={agreed}
+            onChange={(e) => setAgreed(e.target.checked)}
+            className="mt-0.5 size-5 shrink-0 accent-primary"
+          />
+          <label htmlFor="agree" className="text-sm text-muted-foreground">
+            I agree to the{" "}
+            <a href={TERMS_URL} target="_blank" rel="noopener" className="font-medium text-foreground underline underline-offset-4">
+              Terms of Service
+            </a>{" "}
+            and{" "}
+            <a href={PRIVACY_URL} target="_blank" rel="noopener" className="font-medium text-foreground underline underline-offset-4">
+              Privacy Policy
+            </a>
+            .
+          </label>
         </div>
         <Button
           type="submit"
           size="lg"
           className="mt-1 h-12 text-[15px]"
-          disabled={busy || !fullName.trim() || !email || !password}
+          disabled={busy || !fullName.trim() || !email || !password || !agreed}
+          loading={busy}
         >
-          {busy ? "Creating…" : "Create workspace"}
+          Create workspace
         </Button>
       </form>
+      <p className="text-center text-[13px] text-muted-foreground">
+        Joining a team? Ask them to invite you, then use the link in the email. You don’t need to sign up here.
+      </p>
       <p className="text-center text-muted-foreground">
         Already have an account?{" "}
         <Link to="/login" className="font-semibold text-accent-foreground underline-offset-4 hover:underline">

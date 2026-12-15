@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 export type Theme = "light" | "dark" | "system";
 
@@ -39,9 +39,23 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   const resolved: "light" | "dark" = theme === "system" ? (systemDark ? "dark" : "light") : theme;
 
+  const applied = useRef(false);
   useEffect(() => {
-    document.documentElement.classList.toggle("dark", resolved === "dark");
-    document.documentElement.style.colorScheme = resolved;
+    const apply = () => {
+      document.documentElement.classList.toggle("dark", resolved === "dark");
+      document.documentElement.style.colorScheme = resolved;
+    };
+    // A switch fades the whole screen across (motion item 14); the first paint, older
+    // browsers and people who ask for less motion just switch.
+    const fade =
+      applied.current &&
+      "startViewTransition" in document &&
+      !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    applied.current = true;
+    if (fade) {
+      // The browser may skip the fade (hidden tab, layout mid-change); the theme still applies.
+      document.startViewTransition(apply).ready.catch(() => {});
+    } else apply();
   }, [resolved]);
 
   const setTheme = useCallback((next: Theme) => {

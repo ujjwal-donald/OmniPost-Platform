@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { Link } from "react-router";
 import { toast } from "sonner";
 
-import { JobBadge, TileTitle } from "@/components/common";
+import { JobBadge, NotInPlan, TileTitle } from "@/components/common";
 import { BrandTile } from "@/components/PostThumb";
 import { Tile } from "@/components/Tile";
 import {
@@ -22,7 +22,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { api, ApiError, type Brand, type Post, type Schemas, type SocialAccount } from "@/lib/api";
 import { formatDateTime, platformName, timeZoneLabel, toLocalInputValue, viewerTimeZone } from "@/lib/format";
-import { keys, useAccounts, type Job, type Validation } from "@/lib/queries";
+import { keys, useAccounts, useFeatureOff, type Job, type Validation } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 
 function tomorrowAt10(): string {
@@ -146,6 +146,8 @@ export function PublishPanel({
 }) {
   const qc = useQueryClient();
   const accounts = useAccounts();
+  // Without scheduling in the plan, a post can only go out right now.
+  const schedulingOff = useFeatureOff("scheduling");
   const [selected, setSelected] = useState<string[] | null>(null);
   const [when, setWhen] = useState(() => initialWhen ?? tomorrowAt10());
 
@@ -290,12 +292,16 @@ export function PublishPanel({
         })}
       </fieldset>
 
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="when">When?</Label>
-        <Input id="when" type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} className="h-11" />
-        <span className="text-xs text-muted-foreground">Your time zone: {timeZoneLabel()}</span>
-        {inPast && <span className="text-xs text-danger">Pick a time in the future.</span>}
-      </div>
+      {schedulingOff ? (
+        <NotInPlan what="Scheduling for a later time" />
+      ) : (
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="when">When?</Label>
+          <Input id="when" type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} className="h-11" />
+          <span className="text-xs text-muted-foreground">Your time zone: {timeZoneLabel()}</span>
+          {inPast && <span className="text-xs text-danger">Pick a time in the future.</span>}
+        </div>
+      )}
 
       {chosenAccounts.length > 0 && (
         <p className="m-0 rounded-lg bg-muted px-3 py-2 text-[13px]">
@@ -303,11 +309,20 @@ export function PublishPanel({
         </p>
       )}
 
-      <Button size="lg" className="mt-1 h-11" disabled={!chosenOk || inPast || sending} onClick={() => schedule.mutate()}>
-        {schedule.isPending ? "Scheduling…" : "Schedule post"}
-      </Button>
-      <Button variant="outline" disabled={!chosenOk || sending} onClick={() => setConfirmNow(true)}>
-        {publishNow.isPending ? "Sending…" : "Post right now"}
+      {!schedulingOff && (
+        <Button size="lg" className="mt-1 h-11" disabled={!chosenOk || inPast || sending} onClick={() => schedule.mutate()} loading={schedule.isPending}>
+          Schedule post
+        </Button>
+      )}
+      <Button
+        variant={schedulingOff ? "default" : "outline"}
+        size={schedulingOff ? "lg" : "default"}
+        className={cn(schedulingOff && "mt-1 h-11")}
+        disabled={!chosenOk || sending}
+        onClick={() => setConfirmNow(true)}
+        loading={publishNow.isPending}
+      >
+        Post right now
       </Button>
       {reason && <span className={cn("text-xs", chosen.length > 0 && !check.isLoading ? "text-danger" : "text-muted-foreground")}>{reason}</span>}
 
@@ -444,8 +459,9 @@ export function JobsPanel({ post }: { post: Post }) {
           <Button
             onClick={() => retry.mutate({ job_ids: failedJobs.map((j) => j.id), confirm_not_posted: false })}
             disabled={retry.isPending}
+            loading={retry.isPending}
           >
-            {retry.isPending ? "Sending…" : failedJobs.length === 1 ? "Try again" : `Try again (${failedJobs.length})`}
+            {failedJobs.length === 1 ? "Try again" : `Try again (${failedJobs.length})`}
           </Button>
           <span className="text-xs text-muted-foreground">
             Only the failed {failedJobs.length === 1 ? "account is" : "accounts are"} sent again. Accounts that already posted are never sent twice.

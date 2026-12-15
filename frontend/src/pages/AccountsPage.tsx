@@ -86,7 +86,7 @@ export function AccountsPage() {
   const [mockOpen, setMockOpen] = useState(false);
 
   return (
-    <BentoGrid>
+    <BentoGrid className="stagger">
       <Tile className="flex-row flex-wrap items-center justify-between gap-4 md:col-span-12">
         <PageHeader
           eyebrow="Posts go out through these"

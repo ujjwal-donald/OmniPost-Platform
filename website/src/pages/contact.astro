@@ -1,0 +1,114 @@
+---
+import Base from '../layouts/Base.astro';
+import PageHero from '../components/PageHero.astro';
+import { site } from '../site';
+---
+<Base title="Contact" description={`Contact the ${site.name} team, or ask for early access.`}>
+<PageHero slot="hero" eyebrow="CONTACT" title='Say hello. <span class="hl">We reply fast.</span>' lead="Questions, a demo, or early access for your agency — send us a note and a real person will get back to you." />
+
+<section class="wrap section box">
+<form id="contact" class="card form" novalidate data-api={site.apiUrl}>
+<fieldset class="kind">
+<legend class="sr">What is this about?</legend>
+<label><input type="radio" name="kind" value="early_access" checked> Early access</label>
+<label><input type="radio" name="kind" value="contact"> A question</label>
+</fieldset>
+<div class="two">
+<p><label for="name">Your name</label><input id="name" name="name" autocomplete="name" required maxlength="120"></p>
+<p><label for="email">Work email</label><input id="email" name="email" type="email" autocomplete="email" required maxlength="254"></p>
+</div>
+<p><label for="company">Company or agency <span class="mut">(optional)</span></label><input id="company" name="company" autocomplete="organization" maxlength="160"></p>
+<p><label for="message">Message</label><textarea id="message" name="message" rows="6" required maxlength="4000"></textarea></p>
+<p class="hp" aria-hidden="true"><label for="website">Leave this empty</label><input id="website" name="website" tabindex="-1" autocomplete="off"></p>
+<p class="consent"><input id="agree" name="agree" type="checkbox" required> <label for="agree">I agree that {site.company} may use these details to reply to me, as described in the <a href="/privacy">Privacy Policy</a>.</label></p>
+<button class="btn btn-acc btn-lg" type="submit">Send message</button>
+<p id="status" class="status" role="status" aria-live="polite"></p>
+</form>
+
+<aside class="side">
+<div class="card"><p class="eye">EMAIL</p><p><a href={`mailto:${site.email}`}>{site.email}</a></p></div>
+<div class="card"><p class="eye">OFFICE</p><p class="mut">{site.company}<br>{site.address}</p></div>
+<div class="card"><p class="eye">GRIEVANCES</p><p class="mut">{site.grievanceOfficer}<br><a href={`mailto:${site.grievanceEmail}`}>{site.grievanceEmail}</a></p></div>
+</aside>
+</section>
+</Base>
+
+<script>
+{
+  const form = document.getElementById('contact') as HTMLFormElement | null;
+  const status = document.getElementById('status');
+  if (form && status) {
+    const api = form.dataset.api;
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!form.checkValidity()) {
+        form.reportValidity();
+        return;
+      }
+      const data = new FormData(form);
+      const body = {
+        kind: String(data.get('kind') || 'contact'),
+        name: String(data.get('name') || '').trim(),
+        email: String(data.get('email') || '').trim(),
+        company: String(data.get('company') || '').trim() || null,
+        message: String(data.get('message') || '').trim(),
+        website: String(data.get('website') || ''),
+      };
+      const btn = form.querySelector('button[type="submit"]') as HTMLButtonElement;
+      btn.disabled = true;
+      status.className = 'status';
+      status.textContent = 'Sending…';
+      try {
+        const res = await fetch(`${api}/public/contact`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+        if (res.ok) {
+          form.reset();
+          status.className = 'status ok';
+          status.textContent = 'Thanks! Your message is with us. We usually reply within one working day.';
+        } else if (res.status === 429) {
+          status.className = 'status bad';
+          status.textContent = 'Too many messages from your network. Please try again in a few minutes.';
+        } else {
+          status.className = 'status bad';
+          status.textContent = 'Something in the form needs another look. Check your email address and try again.';
+        }
+      } catch {
+        status.className = 'status bad';
+        status.textContent = 'We could not reach our server. Please email us instead.';
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  }
+}
+</script>
+
+<style>
+.box { display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start; padding-bottom: 110px; }
+.form { flex: 2 1 520px; display: grid; gap: 4px; padding: 34px; }
+.form:hover { transform: none; }
+.form p { margin: 0 0 14px; }
+.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0 16px; }
+label { display: block; font-weight: 600; margin-bottom: 6px; }
+input:not([type=radio]):not([type=checkbox]), textarea { width: 100%; min-height: 48px; border-radius: 12px; border: 1px solid var(--line3); background: var(--ui); color: var(--ink); font: 16px/1.5 'Inter', sans-serif; padding: 10px 14px; }
+textarea { resize: vertical; }
+input:focus, textarea:focus { outline: 3px solid var(--acc); outline-offset: 1px; }
+.kind { border: 0; padding: 0; margin: 0 0 18px; display: flex; gap: 10px; flex-wrap: wrap; }
+.kind label { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; border: 1px solid var(--line3); border-radius: 999px; cursor: pointer; margin: 0; }
+.kind label:has(input:checked) { background: var(--acc); color: var(--acc-ink); border-color: var(--acc); }
+.consent { display: flex; gap: 10px; align-items: flex-start; }
+.consent input { width: 20px; height: 20px; margin-top: 3px; flex: none; accent-color: var(--acc); }
+.consent label { font-weight: 400; color: var(--mut); }
+.hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.status { margin: 14px 0 0; font-weight: 600; min-height: 24px; }
+.status.ok { color: var(--teal-text); }
+.status.bad { color: var(--acc-text); }
+.side { flex: 1 1 260px; display: grid; gap: 16px; }
+.side p { margin: 8px 0 0; font-size: 16px; line-height: 1.6; }
+.side .eye { margin: 0; }
+@media (max-width: 700px) { .form { padding: 22px; } }
+</style>

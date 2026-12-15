@@ -44,12 +44,15 @@ export function onSessionChange(fn: (signedIn: boolean) => void): () => void {
 export class ApiError extends Error {
   readonly status: number;
   readonly detail: unknown;
+  /** A machine-readable reason, where the API gives one. */
+  readonly code: string | null;
 
-  constructor(status: number, detail: unknown) {
+  constructor(status: number, detail: unknown, code: string | null = null) {
     super(humanMessage(status, detail));
     this.name = "ApiError";
     this.status = status;
     this.detail = detail;
+    this.code = code;
   }
 }
 
@@ -117,10 +120,26 @@ async function rawRequest(path: string, opts: RequestOptions): Promise<Response>
   }
 }
 
+// ── Plan restrictions ──────────────────────────────────────────────────
+const planListeners = new Set<() => void>();
+
+/**
+ * Called whenever the API refuses something because of the workspace's plan
+ * (403 with X-Plan-Restriction): the plan, a feature switch or a limit may
+ * have changed since the app last read it. Returns an unsubscribe function.
+ */
+export function onPlanRestriction(listener: () => void): () => void {
+  planListeners.add(listener);
+  return () => planListeners.delete(listener);
+}
+
 async function parse<T>(res: Response): Promise<T> {
   const text = await res.text();
   const data = text ? JSON.parse(text) : null;
-  if (!res.ok) throw new ApiError(res.status, data?.detail ?? null);
+  if (!res.ok) {
+    if (res.status === 403 && res.headers.get("X-Plan-Restriction")) planListeners.forEach((listener) => listener());
+    throw new ApiError(res.status, data?.detail ?? null, typeof data?.code === "string" ? data.code : null);
+  }
   return data as T;
 }
 
@@ -201,10 +220,10 @@ export async function apiBlob(path: string, opts: RequestOptions = {}): Promise<
 export const authApi = {
   login: (email: string, password: string) =>
     api<Schemas["AuthResponse"]>("/auth/login", { method: "POST", body: { email, password }, noRefresh: true }),
-  register: (full_name: string, email: string, password: string) =>
+  register: (full_name: string, email: string, password: string, accept_terms: boolean) =>
     api<Schemas["AuthResponse"]>("/auth/register", {
       method: "POST",
-      body: { full_name, email, password },
+      body: { full_name, email, password, accept_terms },
       noRefresh: true,
     }),
   logout: () => api<Schemas["MessageResponse"]>("/auth/logout", { method: "POST", csrf: true, noRefresh: true }),

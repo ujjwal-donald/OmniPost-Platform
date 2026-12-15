@@ -29,7 +29,7 @@ from app.services import certificates
 from app.services.approval_links import LinkProblem, check_usable, resolve_public_link, utcnow
 from app.services.audit import record_audit_event
 from app.services.publishing.factory import get_adapter
-from app.services.storage import get_storage
+from app.services.storage import brand_logo_url, display_key, get_storage
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/public/approval", tags=["Public approval"])
@@ -89,7 +89,7 @@ async def view(req: PublicTokenRequest, request: Request, response: Response, db
         response.headers[key] = value
     body = PublicViewResponse(
         state=state, message=message, agency_name=workspace.name, brand_name=brand.name,
-        brand_logo_url=brand.logo_url, recipient_name=link.recipient_name, version=link.version_at_share,
+        brand_logo_url=brand_logo_url(brand), recipient_name=link.recipient_name, version=link.version_at_share,
         expires_at=link.expires_at, server_now=now,
         receipt=_receipt(link, link.content_hash_at_share,
                          await _certificate_for(db, link) if link.decision is not None else None),
@@ -99,7 +99,7 @@ async def view(req: PublicTokenRequest, request: Request, response: Response, db
     # or the post changed: that is not what this link was shared for.
     if state in ("open", "already_decided", "expired"):
         storage = get_storage()
-        body.media = [PublicMedia(url=storage.display_url(m.storage_key), media_type=m.media_type.value,
+        body.media = [PublicMedia(url=storage.display_url(display_key(m)), media_type=m.media_type.value,
                                   alt_text=m.alt_text) for m in post.media]
         for platform in await _platforms(db, post, workspace.id):
             caption, hashtags, cta = resolve_platform_content(post, platform)

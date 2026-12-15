@@ -1,0 +1,54 @@
+---
+import Base from '../layouts/Base.astro';
+import PageHero from '../components/PageHero.astro';
+import CtaBand from '../components/CtaBand.astro';
+import { site } from '../site';
+
+const included = [
+  'Post Studio with per-platform previews',
+  'Smart Templates for your industry',
+  'Client approval links (no client login)',
+  'Locked approvals and approval certificates',
+  'Deadlines and reminder emails',
+  'Calendar and scheduling',
+  'Facebook, Instagram and LinkedIn publishing',
+  'Team invitations and roles',
+];
+---
+<Base title="Pricing" description={`${site.pricingNote}. Everything you need to create, approve and publish social posts with proof.`}>
+<PageHero slot="hero" eyebrow="PRICING" title={`${site.pricingNote}.`} lead="We're opening up gradually. Start now, and we'll tell you well before any plan changes." />
+
+<section class="wrap section">
+<div class="plan card">
+<div class="left">
+<p class="eye">EARLY ACCESS</p>
+<h2 class="bs price">{site.pricingNote}</h2>
+<p class="mut">For agencies, in-house teams and freelancers who post for clients.</p>
+<div class="btns">
+<a class="btn btn-acc btn-lg" href={site.registerUrl}>Start for free</a>
+<a class="btn btn-ghost btn-lg" href="/contact">Talk to us</a>
+</div>
+</div>
+<ul class="inc">
+{included.map((i) => <li><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12l5 5L20 6"></path></svg>{i}</li>)}
+</ul>
+</div>
+<p class="mut foot">Usage limits may apply during early access. Paid plans will be announced on this page and by email before they start.</p>
+</section>
+
+<CtaBand />
+</Base>
+
+<style>
+.plan { display: flex; flex-wrap: wrap; gap: 40px; padding: 44px; }
+.plan:hover { transform: none; }
+.left { flex: 1 1 340px; }
+.price { margin: 10px 0 12px; font-size: clamp(44px, 5vw, 72px); line-height: .95; font-weight: 900; color: var(--hl); }
+.left p { margin: 0; font-size: 17px; line-height: 1.6; }
+.btns { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 28px; }
+.inc { flex: 1 1 340px; list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; align-content: center; }
+.inc li { display: flex; gap: 12px; align-items: center; font-size: 17px; }
+.inc svg { color: var(--teal-text); flex: none; }
+.foot { margin: 22px 0 0; font-size: 15px; }
+@media (max-width: 700px) { .plan { padding: 26px; } }
+</style>

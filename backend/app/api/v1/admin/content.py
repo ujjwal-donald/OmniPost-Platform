@@ -6,6 +6,7 @@ posts is itself recorded (action VIEW) in that customer's audit trail.
 """
 import csv
 import io
+from dataclasses import asdict
 from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
@@ -26,10 +27,12 @@ from app.models import (
     WorkspaceStatus,
 )
 from app.schemas.admin import (
-    AdminPostDetail, AdminPostList, AdminPostRow, AdminSocialAccount, UsageReport, UsageRow,
+    AdminPostDetail, AdminPostList, AdminPostRow, AdminSocialAccount, AIUsage, UsageReport, UsageRow,
 )
+from app.api.v1.brands import brand_response
 from app.schemas.schemas import ApprovalLogResponse, BrandResponse, JobResponse
-from app.services.features import resolve_features_bulk
+from app.services.ai.captions import MonthUsage, month_usage
+from app.services.features import FeatureValue, resolve_features_bulk
 
 router = APIRouter()
 
@@ -117,7 +120,7 @@ async def list_brands(workspace_id: UUID, db: AsyncSession = Depends(get_admin_d
     await workspace_or_404(db, workspace_id)
     rows = await db.execute(
         select(Brand).where(Brand.workspace_id == workspace_id).order_by(Brand.created_at.desc()))
-    return [BrandResponse.model_validate(b) for b in rows.scalars().all()]
+    return [brand_response(b) for b in rows.scalars().all()]
 
 
 @router.get("/workspaces/{workspace_id}/social-accounts", response_model=list[AdminSocialAccount])
@@ -141,6 +144,11 @@ async def list_social_accounts(workspace_id: UUID, db: AsyncSession = Depends(ge
 
 
 # ── Usage report ──────────────────────────────────────────────────────
+def _ai_usage(used: MonthUsage, allowance: FeatureValue) -> AIUsage:
+    limit = allowance.limit if allowance.enabled else None
+    return AIUsage(**asdict(used), percent_of_limit=round(used.tokens_used / limit * 100, 1) if limit else None)
+
+
 async def _usage_rows(db: AsyncSession, workspaces: list, days: int) -> list[UsageRow]:
     """Usage for the given (Workspace, plan_key) pairs.
 
@@ -190,6 +198,7 @@ async def _usage_rows(db: AsyncSession, workspaces: list, days: int) -> list[Usa
         select(Brand.workspace_id, func.coalesce(func.sum(PostMedia.meta["file_size"].as_integer()), 0))
         .join(Post, Post.id == PostMedia.post_id).join(Brand, Brand.id == Post.brand_id)
         .where(Brand.workspace_id.in_(ids)).group_by(Brand.workspace_id))
+    ai = await month_usage(db, ids, now)
     limits = await resolve_features_bulk(db, ids, _LIMIT_KEYS)
 
     rows = []
@@ -213,6 +222,7 @@ async def _usage_rows(db: AsyncSession, workspaces: list, days: int) -> list[Usa
             social_accounts=used["max_social_accounts"], media_stored_mb=round(stored_mb, 2),
             posts_logged_this_month=posts_logged_month.get(ws, 0),
             posts_in_table_this_month=posts_table_month.get(ws, 0),
+            ai=_ai_usage(ai[ws], value["max_ai_tokens_per_month"]),
             limits={key: (value[key].limit if value[key].enabled else 0) for key in _LIMIT_KEYS},
             over_limit=[
                 key for key, amount in used.items()
@@ -230,10 +240,12 @@ def _csv(rows: list[UsageRow]) -> Response:
     columns = ["workspace_id", "workspace_name", "plan_key", "status", "posts_created", "posts_published",
                "media_uploaded_mb", "brands", "members", "social_accounts", "media_stored_mb",
                "posts_logged_this_month", "posts_in_table_this_month"]
-    writer.writerow(columns + [f"limit_{key}" for key in _LIMIT_KEYS] + ["over_limit", "usage_mismatch"])
+    ai_columns = list(AIUsage.model_fields)
+    writer.writerow(columns + [f"ai_{c}" for c in ai_columns] + [f"limit_{key}" for key in _LIMIT_KEYS]
+                    + ["over_limit", "usage_mismatch"])
     for r in rows:
         writer.writerow(
-            [getattr(r, c) for c in columns]
+            [getattr(r, c) for c in columns] + [getattr(r.ai, c) for c in ai_columns]
             + ["unlimited" if r.limits[key] is None else r.limits[key] for key in _LIMIT_KEYS]
             + [" ".join(r.over_limit), "yes" if r.usage_mismatch else "no"]
         )

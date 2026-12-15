@@ -66,8 +66,8 @@ export function ForgotPasswordPage() {
               className="h-11"
             />
           </div>
-          <Button type="submit" size="lg" className="mt-1 h-12 text-[15px]" disabled={busy || !email.trim()}>
-            {busy ? "Sending…" : "Email me a link"}
+          <Button type="submit" size="lg" className="mt-1 h-12 text-[15px]" disabled={busy || !email.trim()} loading={busy}>
+            Email me a link
           </Button>
         </form>
       )}

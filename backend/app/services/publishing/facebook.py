@@ -52,11 +52,14 @@ class FacebookAdapter(SocialPublishAdapter):
             errors.append(
                 "MVP supports a single image per Facebook post; carousel publishing arrives in Phase 2."
             )
+        # A video would be posted to /photos and refused by Meta only at publish time.
+        if any(m.kind == "video" for m in media or []):
+            errors.append("Facebook video posts arrive in Phase 2. Use a photo, or leave Facebook out of this post.")
         return errors
 
     def publish(self, caption, media_urls, access_token, account_metadata, hashtags=None, cta=None,
                 media=None) -> dict[str, Any]:
-        errors = self.validate_media(media_urls)
+        errors = self.validate_media(media_urls, media)
         if errors:
             raise PermanentPublishError("; ".join(errors))
 

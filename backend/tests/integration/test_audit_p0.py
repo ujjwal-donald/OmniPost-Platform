@@ -5,6 +5,7 @@ import json
 import os
 import threading
 import time
+from types import SimpleNamespace
 
 import pytest
 from PIL import Image
@@ -31,6 +32,7 @@ def captured_dispatch(monkeypatch, db_exec):
             "SELECT celery_task_id FROM publish_jobs WHERE id = :j FOR UPDATE NOWAIT", j=kwargs["job_id"]
         ).first()  # raises if the dispatcher still holds the row lock
         sent.append({"job_id": kwargs["job_id"], "task_id": task_id, "committed_task_id": row[0]})
+        return SimpleNamespace(id=task_id or "assigned-by-celery")  # like Celery's AsyncResult
 
     def start() -> list[dict]:
         """Call after setting up jobs (the API's own publish-now send is real)."""
@@ -78,6 +80,65 @@ def test_lost_message_is_dispatched_again_but_pending_retry_is_not(api, db_exec,
     assert len(resent) == 1 and resent[0]["task_id"] != "lost-message"
     assert not [m for m in sent if m["job_id"] == waiting]
     assert db_exec("SELECT celery_task_id FROM publish_jobs WHERE id = :j", j=waiting).scalar() == "retry-pending"
+
+
+def test_post_now_commits_the_task_id_before_sending(api, db_exec, captured_dispatch):
+    """2026-12-14: "Post now" sent the message first and saved the task id
+    after, so a fast worker could find the job locked and skip it."""
+    owner = register(api)
+    accounts = [make_account(api, owner)["id"], make_account(api, owner)["id"]]
+    post_id = approved_post(api, owner)
+    sent = captured_dispatch()
+
+    jobs = publish_now(api, owner, post_id, accounts)
+
+    assert {m["job_id"] for m in sent} == set(jobs.values()) and len(sent) == 2
+    for m in sent:
+        assert m["task_id"] and m["committed_task_id"] == m["task_id"]
+
+
+def test_retry_commits_the_new_task_id_before_sending(api, db_exec, captured_dispatch):
+    owner = register(api)
+    acct = make_account(api, owner)
+    post_id = approved_post(api, owner)
+    job_id = publish_now(api, owner, post_id, [acct["id"]])[acct["id"]]
+    db_exec("UPDATE publish_jobs SET status = 'failed', celery_task_id = 'first-try' WHERE id = :j", j=job_id)
+    db_exec("UPDATE posts SET status = 'failed' WHERE id = :p", p=post_id)
+    sent = captured_dispatch()
+
+    r = api.post(f"/api/v1/posts/{post_id}/retry", json={}, headers=owner.headers)
+
+    assert r.status_code == 200, r.text
+    assert [m["job_id"] for m in sent] == [job_id]
+    assert sent[0]["task_id"] and sent[0]["task_id"] != "first-try"
+    assert sent[0]["committed_task_id"] == sent[0]["task_id"]
+
+
+def test_post_now_leaves_unsent_jobs_for_beat_when_the_broker_fails(api, db_exec, monkeypatch):
+    """Only the jobs whose message never went out are released to Beat."""
+    from app.workers.tasks import publish
+
+    owner = register(api)
+    accounts = [make_account(api, owner)["id"], make_account(api, owner)["id"]]
+    post_id = approved_post(api, owner)
+    sent: list[str] = []
+
+    def broker_dies_after_one(kwargs, task_id=None, **_):
+        if sent:
+            raise ConnectionError("broker down")
+        sent.append(kwargs["job_id"])
+        return SimpleNamespace(id=task_id or "assigned-by-celery")
+
+    monkeypatch.setattr(publish.publish_post_task, "apply_async", broker_dies_after_one)
+
+    jobs = publish_now(api, owner, post_id, accounts)
+
+    def task_id(job_id):
+        return db_exec("SELECT celery_task_id FROM publish_jobs WHERE id = :j", j=job_id).scalar()
+
+    [unsent] = set(jobs.values()) - set(sent)
+    assert task_id(sent[0]) is not None
+    assert task_id(unsent) is None
 
 
 # ── BIZ-01: two "Post now" requests must not both create jobs ──────────

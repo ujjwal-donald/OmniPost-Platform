@@ -47,6 +47,12 @@ async def get_current_user(
     user = await db.scalar(select(User).where(User.id == user_id))
     if user is None or not user.is_active:
         raise unauthorized
+    # Signed out since (password reset, "sign out everywhere"): tokens issued
+    # before that moment are refused even though they haven't run out.
+    if user.sessions_valid_after is not None:
+        issued_ms = payload.get("iat_ms") or int(payload["iat"]) * 1000
+        if issued_ms < int(user.sessions_valid_after.timestamp() * 1000):
+            raise unauthorized
     return user
 
 

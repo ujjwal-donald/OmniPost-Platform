@@ -129,6 +129,8 @@ type Approval = {
   link?: { recipient_name: string; sent_by: string; sent_at: string; first_viewed_at: string | null; decided_at: string | null } | null;
   reminders?: { system: number; manual: number };
   backfilled?: boolean;
+  // The draft started from AI-written text (decision C3); null when people wrote it.
+  ai?: { models: string[]; generated_by: string[] } | null;
 };
 
 type Content = { title?: string | null; caption?: string; hashtags?: string[]; cta?: string | null; platforms?: { platform: string; text: string }[] };
@@ -159,6 +161,11 @@ function CertificateBody({ cert, onCopy }: { cert: CertificateView; onCopy: () =
     ? [a.reminders.system && `${a.reminders.system} automatic`, a.reminders.manual && `${a.reminders.manual} sent by the team`].filter(Boolean).join(", ")
     : null;
   if (reminders) rows.push(["Reminders", reminders]);
+  if (a.ai) {
+    const by = a.ai.generated_by.length ? `, asked for by ${a.ai.generated_by.join(", ")}` : "";
+    const models = a.ai.models.length ? ` (${a.ai.models.join(", ")})` : "";
+    rows.push(["Draft", `AI-assisted${models}${by}; edited and approved by people`]);
+  }
 
   return (
     <article className="overflow-hidden rounded-2xl bg-[#fbfaf6] shadow-[0_32px_64px_-24px_rgb(0_0_0/0.7)] print:rounded-none print:shadow-none">

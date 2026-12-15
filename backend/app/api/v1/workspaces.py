@@ -24,6 +24,7 @@ from app.services.approval_links import describe_minutes, expiry_bounds
 from app.services.audit import record_audit_event
 from app.services import accounts
 from app.services.features import require_feature, resolve_features
+from app.services.platform_settings import get_setting
 
 router = APIRouter(prefix="/workspaces", tags=["Workspaces"], dependencies=[Depends(workspace_rate_limit)])
 
@@ -219,6 +220,11 @@ async def add_member(workspace_id: UUID, req: AddMemberRequest, request: Request
                      user: User = Depends(get_current_user)):
     caller = await get_workspace_member(workspace_id, db, user)
     require_role(caller, WorkspaceRole.OWNER, WorkspaceRole.ADMIN)
+
+    # Replaced by invitations; staff switch it off once invitation emails work.
+    if not await get_setting(db, "allow_direct_member_add"):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
+                            detail="Send an invitation instead: people join your team by accepting it.")
 
     # ── Privilege escalation guards ────────────────────────────────────
     # OWNER is never granted here: ownership transfer is its own flow.

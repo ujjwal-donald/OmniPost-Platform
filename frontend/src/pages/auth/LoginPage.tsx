@@ -88,8 +88,8 @@ export function LoginPage() {
             className="h-11"
           />
         </div>
-        <Button type="submit" size="lg" className="mt-1 h-12 text-[15px]" disabled={busy || !email || !password}>
-          {busy ? "Signing in…" : "Sign in"}
+        <Button type="submit" size="lg" className="mt-1 h-12 text-[15px]" disabled={busy || !email || !password} loading={busy}>
+          Sign in
         </Button>
       </form>
       {!toStaff && <p className="text-center text-muted-foreground">

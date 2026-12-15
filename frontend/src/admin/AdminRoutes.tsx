@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes } from "react-router";
 
 import { AdminShell } from "./AdminShell";
+import { AlertsPage } from "./pages/AlertsPage";
 import { AuditPage } from "./pages/AuditPage";
 import { FeaturesPage } from "./pages/FeaturesPage";
 import { OverviewPage } from "./pages/OverviewPage";
@@ -27,6 +28,7 @@ export default function AdminRoutes() {
         <Route path="features" element={<FeaturesPage />} />
         <Route path="templates" element={<TemplatesPage />} />
         <Route path="usage" element={<UsagePage />} />
+        <Route path="alerts" element={<AlertsPage />} />
         <Route path="audit" element={<AuditPage />} />
         <Route path="settings" element={<SettingsPage />} />
         <Route path="*" element={<Navigate to="/admin" replace />} />

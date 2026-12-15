@@ -4,7 +4,7 @@ import { Link, useNavigate, useSearchParams } from "react-router";
 import { apiBlob, ApiError } from "@/lib/api";
 
 import { useAdmin, useFeatures, usePlans, type UsageReport } from "../api";
-import { Chip, num, Pager, PageHead, Region, Seg, SelectField, Switch, useCrumbs } from "../ui";
+import { Chip, num, Pager, PageHead, Region, Seg, SelectField, shareText, Switch, useCrumbs } from "../ui";
 
 const LIMIT = 50;
 
@@ -78,7 +78,7 @@ export function UsagePage() {
                     <tr>
                       <th scope="col">Workspace</th><th scope="col" className="num">Created</th><th scope="col" className="num">Published</th>
                       <th scope="col" className="num">Uploaded, MB</th><th scope="col" className="num">Stored, MB</th><th scope="col" className="num">Accounts</th>
-                      <th scope="col" className="num">Month, log</th><th scope="col" className="num">Month, table</th><th scope="col">Check</th>
+                      <th scope="col" className="num">Month, log</th><th scope="col" className="num">Month, table</th><th scope="col" className="num">Month, AI tokens</th><th scope="col">Check</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -94,6 +94,9 @@ export function UsagePage() {
                           <td className={`num${r.over_limit.includes("max_social_accounts") ? " over" : ""}`}>{r.social_accounts}</td>
                           <td className="num">{r.posts_logged_this_month}</td>
                           <td className={`num${r.usage_mismatch || r.over_limit.includes("max_posts_per_month") ? " over" : ""}`}>{r.posts_in_table_this_month}</td>
+                          <td className={`num${(r.ai.percent_of_limit ?? 0) > 100 ? " over" : ""}`}>
+                            {num(r.ai.tokens_used)}{r.ai.percent_of_limit != null && <span className="muted"> ({shareText(r.ai.percent_of_limit, r.ai.tokens_used)})</span>}
+                          </td>
                           <td>
                             {r.over_limit.map((k) => <Chip key={k} tone="bad">{featureName(k)} over</Chip>)}{" "}
                             {r.usage_mismatch && <Chip tone="bad">Mismatch</Chip>}
@@ -109,7 +112,7 @@ export function UsagePage() {
             </>
           )}
         </Region>
-        <div className="panel__foot"><span>Created, published and uploaded cover the last {days} days. Month log and month table should match: when the table is higher, posts were created without being logged.</span></div>
+        <div className="panel__foot"><span>Created, published and uploaded cover the last {days} days. Month log and month table should match: when the table is higher, posts were created without being logged. AI tokens count completed requests only, with the share of the plan’s monthly allowance.</span></div>
       </section>
     </>
   );

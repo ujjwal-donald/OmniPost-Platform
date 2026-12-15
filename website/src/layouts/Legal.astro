@@ -1,0 +1,16 @@
+---
+import Base from './Base.astro';
+import PageHero from '../components/PageHero.astro';
+import { site } from '../site';
+const { title, description } = Astro.props as { title: string; description: string };
+---
+<Base title={title} description={description}>
+<PageHero slot="hero" eyebrow="LEGAL" title={title} lead={`Last updated: ${site.legalUpdated}`} />
+<section class="wrap section prose legal">
+{site.legalDraft && <p class="note">This page is a draft and is being reviewed. If anything is unclear, write to <a href={`mailto:${site.email}`}>{site.email}</a>.</p>}
+<slot />
+</section>
+</Base>
+<style>
+.legal { padding-bottom: 110px; }
+</style>

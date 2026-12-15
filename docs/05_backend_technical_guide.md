@@ -36,6 +36,7 @@ backend/
 │   ├── api/v1/              one file per feature area = the HTTP endpoints
 │   │   ├── auth.py          register, login, refresh, logout, me (+ PATCH me: theme preference)
 │   │   ├── workspaces.py    workspace settings, members, usage
+│   │   ├── invitations.py   team invitations: the team's side and the invited person's
 │   │   ├── brands.py        brands + logo upload
 │   │   ├── posts.py         the big one: CRUD, approval, scheduling, publishing, retry
 │   │   ├── media.py         upload / reorder / delete photos and videos
@@ -128,7 +129,7 @@ Every resource rolls up to a workspace. The four helper functions in `core/depen
 
 Any list of IDs the client sends (for example "publish to these accounts") is re-checked against the workspace before use. The publishing worker checks it **again** before sending anything.
 
-Roles: **owner** (everything, including the self-approval switch), **admin** (approve, connect accounts, add members), **member** (write posts, submit them).
+Roles: **owner** (everything, including the self-approval switch), **admin** (approve, connect accounts, invite members), **member** (write posts, submit them).
 
 ---
 

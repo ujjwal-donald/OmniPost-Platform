@@ -4,6 +4,7 @@
                        request): send what is queued, retry failures up to
                        three times, wipe each body once it is sent or given up
 - cleanup_email_outbox daily: drop finished rows older than 90 days
+- cleanup_invitations  daily: forget invitations that ended 90 days ago
 
 Each email is handled in its own short transaction, so a slow mail server
 holds one row lock, never a batch. Two workers cannot send the same email:
@@ -16,7 +17,7 @@ from sqlalchemy import delete, func, select
 
 from app.core.settings_registry import SETTINGS_BY_KEY
 from app.db.session import worker_session
-from app.models import EmailOutbox, EmailStatus, PlatformSetting
+from app.models import EmailOutbox, EmailStatus, PlatformSetting, WorkspaceInvitation
 from app.services import email as mailer
 from app.workers.celery_app import celery_app
 
@@ -108,4 +109,14 @@ def cleanup_email_outbox() -> dict:
     with worker_session() as db:
         deleted = db.execute(delete(EmailOutbox).where(EmailOutbox.status.in_(_FINISHED),
                                                        EmailOutbox.created_at < cutoff)).rowcount
+    return {"deleted": deleted}
+
+
+@celery_app.task(name="app.workers.tasks.email.cleanup_invitations")
+def cleanup_invitations() -> dict:
+    """An address is kept only as long as the invitation can matter. The
+    audit trail still says who invited whom."""
+    cutoff = datetime.now(timezone.utc) - RETENTION
+    with worker_session() as db:
+        deleted = db.execute(delete(WorkspaceInvitation).where(WorkspaceInvitation.expires_at < cutoff)).rowcount
     return {"deleted": deleted}

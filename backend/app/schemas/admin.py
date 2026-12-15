@@ -4,7 +4,7 @@ Every request that changes something carries a `reason`: it is stored in
 the audit trail, so "why does this customer have that?" has an answer later.
 """
 from datetime import datetime
-from typing import Any, Optional
+from typing import Any, Literal, Optional
 from uuid import UUID
 
 from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
@@ -126,6 +126,16 @@ class AdminMember(BaseModel):
     is_active: bool
     role: str
     joined_at: datetime
+
+
+class AdminInvitation(BaseModel):
+    id: UUID
+    email: str
+    role: str
+    invited_by: str | None = None
+    expires_at: datetime
+    last_sent_at: datetime
+    send_count: int
 
 
 class AdminMemberAdd(Reasoned):
@@ -417,6 +427,18 @@ class AdminSocialAccount(BaseModel):
 
 
 # ── Usage ─────────────────────────────────────────────────────────────
+class AIUsage(BaseModel):
+    """AI writing this calendar month (UTC). Counts only: what people asked
+    and what the AI wrote are never stored, so they can't be shown here."""
+    completed: int
+    refused: int
+    failed: int
+    running: int
+    interrupted: int                      # the request died before it got an answer
+    tokens_used: int                      # completed requests only
+    percent_of_limit: Optional[float]     # of max_ai_tokens_per_month; null = unlimited, or no allowance
+
+
 class UsageRow(BaseModel):
     workspace_id: UUID
     workspace_name: str
@@ -434,6 +456,7 @@ class UsageRow(BaseModel):
     # This calendar month (UTC): the usage log, and the posts table as a cross-check.
     posts_logged_this_month: int
     posts_in_table_this_month: int
+    ai: AIUsage
     limits: dict[str, Optional[int]]      # limit feature -> number, null = unlimited
     # Limit features the workspace is above. Not empty = the limit was
     # lowered after the fact, or a check is being bypassed.
@@ -467,3 +490,31 @@ class AuditRow(BaseModel):
 
 class AuditList(Paged):
     items: list[AuditRow]
+
+
+# ── Alerts ────────────────────────────────────────────────────────────
+class AdminAlertRow(BaseModel):
+    """Something staff should look at: raised by the nightly usage check and
+    the client-link abuse scan. `details` holds counts only."""
+    id: UUID
+    alert_type: str
+    severity: str
+    status: str
+    workspace_id: Optional[UUID] = None
+    workspace_name: Optional[str] = None
+    details: dict[str, Any]
+    first_seen_at: datetime
+    last_seen_at: datetime
+    resolved_at: Optional[datetime] = None
+    resolution_note: Optional[str] = None
+
+
+class AdminAlertList(Paged):
+    items: list[AdminAlertRow]
+
+
+class AdminAlertUpdate(Reasoned):
+    """Acknowledge ("seen, looking into it") or resolve ("dealt with").
+    A resolved alert stays resolved; if the cause is still there, the next
+    check opens a new one."""
+    status: Literal["acknowledged", "resolved"]

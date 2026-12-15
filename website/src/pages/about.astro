@@ -1,0 +1,25 @@
+---
+import Base from '../layouts/Base.astro';
+import PageHero from '../components/PageHero.astro';
+import CtaBand from '../components/CtaBand.astro';
+import { site } from '../site';
+---
+<Base title="About" description={`Why we built ${site.name}: social media approvals that never get lost.`}>
+<PageHero slot="hero" eyebrow="ABOUT" title='Approvals that <span class="hl">never get lost.</span>' />
+
+<section class="wrap section prose">
+<h2>Why we built this</h2>
+<p>Agencies and marketing teams spend hours chasing approvals over chat and email. Drafts get screenshotted, prices change in a reply, and later nobody is sure which version the client said yes to. Sometimes a post fails to publish and nobody notices until the client asks.</p>
+<p>We built {site.name} so that every post has one clear path: written once, approved by the right person, locked, and published on time — with a record anyone can check.</p>
+<h2>What we believe</h2>
+<ul>
+<li><strong>Your client's time matters.</strong> Approving a post should take one tap, without creating an account.</li>
+<li><strong>Proof beats memory.</strong> What was approved is what gets posted, and the approval is recorded.</li>
+<li><strong>Nothing should fail quietly.</strong> If a platform rejects a post, you hear about it, with the reason.</li>
+</ul>
+<h2>Who we are</h2>
+<p>{site.name} is built by {site.company}, based in India. Write to us any time at <a href={`mailto:${site.email}`}>{site.email}</a>.</p>
+</section>
+
+<CtaBand />
+</Base>

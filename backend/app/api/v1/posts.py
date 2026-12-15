@@ -12,10 +12,10 @@ Invariants enforced here (and re-verified in the worker):
 import logging
 from datetime import datetime, timezone
 from typing import List, Optional
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request, status
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -40,6 +40,7 @@ from app.schemas.approvals import NewLinkResponse, ReviewerChoice, SubmitRespons
 from app.services import approval_deadlines as deadlines
 from app.services import approvals as reviewers
 from app.services import certificates
+from app.services.ai import provenance
 from app.services.approval_links import create_link
 from app.services.audit import record_audit_event
 from app.services.features import (
@@ -48,7 +49,7 @@ from app.services.features import (
 )
 from app.services.publishing.base import MediaItem
 from app.services.publishing.factory import get_adapter
-from app.services.storage import delete_unreferenced_files, get_storage
+from app.services.storage import delete_unreferenced_files, display_key, get_storage, stored_keys
 from app.core.constants import PLATFORM_CHAR_LIMITS
 
 logger = logging.getLogger(__name__)
@@ -80,7 +81,7 @@ def can_manage(post: Post, member) -> bool:
 def media_schema(m) -> PostMediaResponse:
     return PostMediaResponse(
         id=m.id,
-        media_url=get_storage().display_url(m.storage_key),
+        media_url=get_storage().display_url(display_key(m)),
         media_type=m.media_type.value,
         sort_order=m.sort_order,
         alt_text=m.alt_text,
@@ -100,6 +101,7 @@ def post_schema(post: Post) -> PostResponse:
         assigned_approver_id=post.assigned_approver_id, assigned_contact_id=post.assigned_contact_id,
         assigned_name=post.assigned_name,
         approval_due_at=post.approval_due_at, approval_due_tz=post.approval_due_tz,
+        ai_assisted=bool(post.ai_assisted),
     )
 
 
@@ -278,6 +280,8 @@ async def create_post(brand_id: UUID, req: PostCreate, request: Request,
     )
     db.add(UsageLog(workspace_id=brand.workspace_id, user_id=user.id,
                     operation=OperationType.POST_CREATED, meta={"post_id": str(post.id)}))
+    await provenance.mark_used(db, post=post, workspace_id=brand.workspace_id,
+                               generation_ids=req.ai_generation_ids, user=user, ip=client_ip(request))
     await db.commit()
 
     loaded = await db.scalar(select(Post).options(selectinload(Post.media)).where(Post.id == post.id))
@@ -300,6 +304,7 @@ async def update_post(post_id: UUID, req: PostUpdate, request: Request,
 
     prev_status = post.status
     changed = req.model_dump(exclude_unset=True)
+    ai_generation_ids = changed.pop("ai_generation_ids", None)
     for field, value in changed.items():
         setattr(post, field, value)
 
@@ -330,6 +335,8 @@ async def update_post(post_id: UUID, req: PostUpdate, request: Request,
         user_name=user.full_name, changes={"after": {k: str(v)[:200] for k, v in changed.items()}},
         ip_address=client_ip(request),
     )
+    await provenance.mark_used(db, post=post, workspace_id=member.workspace_id,
+                               generation_ids=ai_generation_ids, user=user, ip=client_ip(request))
     await db.commit()
     await db.refresh(post)
     return post_schema(post)
@@ -355,7 +362,7 @@ async def delete_post(post_id: UUID, request: Request,
         user_name=user.full_name, changes={"before": {"title": post.title, "status": post.status.value}},
         ip_address=client_ip(request),
     )
-    file_keys = [m.storage_key for m in post.media]
+    file_keys = [key for m in post.media for key in stored_keys(m)]
     await db.delete(post)
     await db.commit()
     # Its photos and videos go too (storage costs money, and a deleted post's
@@ -774,15 +781,36 @@ async def publish_now(post_id: UUID, req: PublishNowRequest, request: Request,
 
 async def _dispatch_now(jobs: list[PublishJob], db: AsyncSession, post_id: UUID) -> None:
     """Best-effort immediate dispatch (no ETA — safe). If the broker is down,
-    the Beat scan picks these jobs up within a minute."""
+    the Beat scan picks these jobs up within a minute.
+
+    Claim first, enqueue second, like dispatch_due_jobs: the task ids are
+    COMMITTED before any message is sent. Saving them after sending locked the
+    job row just as a fast worker picked it up; the worker saw the lock,
+    skipped the job, and the post waited 15 minutes for the stale sweep."""
+    claimed = [(job.id, uuid4().hex) for job in jobs]
+    for job, (_, task_id) in zip(jobs, claimed):
+        job.celery_task_id = task_id
+    await db.commit()
+
+    sent = 0
     try:
         from app.workers.tasks.publish import publish_post_task
-        for job in jobs:
-            task = publish_post_task.apply_async(kwargs={"job_id": str(job.id)})
-            job.celery_task_id = task.id
-        await db.commit()
+        for job_id, task_id in claimed:
+            publish_post_task.apply_async(kwargs={"job_id": str(job_id)}, task_id=task_id)
+            sent += 1
     except Exception:  # noqa: BLE001 — Beat scan is the safety net
         logger.warning("immediate dispatch failed for post %s; Beat will pick it up", post_id, exc_info=True)
+        # Release the unsent jobs, or Beat would take them for dispatched ones.
+        # If a message did get out, the worker's guards stop a second post.
+        for job_id, task_id in claimed[sent:]:
+            await db.execute(
+                update(PublishJob)
+                .where(PublishJob.id == job_id, PublishJob.celery_task_id == task_id,
+                       PublishJob.status == JobStatus.QUEUED)
+                .values(celery_task_id=None)
+                .execution_options(synchronize_session=False)
+            )
+        await db.commit()
 
 
 RETRYABLE_POST_STATUSES = (PostStatus.FAILED, PostStatus.PARTIALLY_PUBLISHED)

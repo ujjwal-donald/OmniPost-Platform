@@ -4,7 +4,7 @@ import { createRoot } from "react-dom/client";
 import { createBrowserRouter, RouterProvider } from "react-router";
 
 import { Toaster } from "@/components/ui/sonner";
-import { ApiError } from "@/lib/api";
+import { ApiError, onPlanRestriction } from "@/lib/api";
 import { AuthProvider } from "@/lib/auth";
 import { initMonitoring } from "@/lib/monitoring";
 import { ThemeProvider } from "@/lib/theme";
@@ -24,6 +24,9 @@ const queryClient = new QueryClient({
     },
   },
 });
+
+// Refused because of the plan: re-read it, so the screens hide what it no longer includes.
+onPlanRestriction(() => void queryClient.invalidateQueries({ queryKey: ["features"] }));
 
 // A data router (not <BrowserRouter>) so screens can use useBlocker to stop
 // navigation away from unsaved edits. App keeps its own <Routes> inside.

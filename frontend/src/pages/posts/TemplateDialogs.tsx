@@ -157,7 +157,7 @@ export function TemplateBrowserDialog({
                 <button
                   type="button"
                   onClick={() => onPick(t)}
-                  className="flex h-full w-full flex-col gap-1.5 rounded-xl border p-4 text-left transition-colors hover:border-primary hover:bg-accent/40"
+                  className="lift flex h-full w-full flex-col gap-1.5 rounded-xl border p-4 text-left hover:border-primary hover:bg-accent/40"
                 >
                   <span className="font-semibold">{t.title}</span>
                   <span className="text-xs text-muted-foreground">

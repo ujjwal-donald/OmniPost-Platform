@@ -1,0 +1,68 @@
+---
+import Base from '../layouts/Base.astro';
+import PageHero from '../components/PageHero.astro';
+import CtaBand from '../components/CtaBand.astro';
+
+const groups = [
+  {
+    eye: 'CREATE',
+    title: 'Write it once, fit it everywhere',
+    items: [
+      ['Post Studio', 'Write the caption, add photos or video, and preview how the post looks on Facebook, Instagram and LinkedIn. Character limits update as you type.'],
+      ['Per-platform tweaks', 'Keep one post but change the caption, hashtags or call to action for a single platform when it needs it.'],
+      ['Smart Templates', 'Ready-made captions for your industry. Fill in the blanks and make them your own instead of starting from an empty box.'],
+      ['Brands', "Keep each client's logo, tone, audience and colours in one brand profile, so every post starts on brand."],
+    ],
+  },
+  {
+    eye: 'APPROVE',
+    title: 'A clear yes, every time',
+    items: [
+      ['Client approval links', 'Send your client one secure link. They see the exact post and approve it or ask for changes. No account, no app, no password.'],
+      ['Locked approvals', 'The moment a post is approved, that exact version is locked. If anyone edits it, it goes back for a new approval.'],
+      ['Deadlines and reminders', 'Set a due date and the client gets polite reminder emails, so approvals do not sit forgotten.'],
+      ['Approval certificates', 'Every approval creates a certificate with who approved what and when. Anyone can check it online with the certificate number.'],
+    ],
+  },
+  {
+    eye: 'PUBLISH',
+    title: 'On time, and you know it worked',
+    items: [
+      ['Calendar', "See every brand's scheduled, approved and published posts in one calendar."],
+      ['Scheduling', 'Pick a date and time, or publish right away. Only approved posts can go out.'],
+      ['Clear publishing status', 'Each platform reports back. If something fails, you see the reason in plain words and what to do next.'],
+      ['Team roles', 'Invite your team and decide who can create, approve and publish.'],
+    ],
+  },
+];
+---
+<Base title="Features" description="Post Studio, Smart Templates, client approval links, locked approvals, certificates, reminders, calendar and clear publishing status for Facebook, Instagram and LinkedIn.">
+<PageHero slot="hero" eyebrow="FEATURES" title='Everything between the draft and the <span class="hl">live post.</span>' lead="Create posts, get your client's yes from one link, and publish to Facebook, Instagram and LinkedIn — with proof of every approval." />
+
+{groups.map((g) => (
+<section class="wrap section grp">
+<p class="eye">{g.eye}</p>
+<h2 class="bs h2">{g.title}</h2>
+<div class="list">
+{g.items.map(([t, d]) => (
+<div class="card"><h3 class="bs t">{t}</h3><p class="mut">{d}</p></div>
+))}
+</div>
+</section>
+))}
+
+<section class="wrap section soon">
+<div class="card"><p class="eye">COMING SOON</p><h3 class="bs t">AI help with captions</h3><p class="mut">Suggestions for captions and hashtags in your brand's voice. Not available yet — we'll announce it when it is.</p></div>
+</section>
+
+<CtaBand />
+</Base>
+
+<style>
+.grp { padding-bottom: 20px; }
+.list { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 18px; margin-top: 40px; }
+.t { margin: 0 0 8px; font-size: 30px; font-weight: 800; line-height: 1; }
+.list p, .soon p { margin: 0; font-size: 16px; line-height: 1.65; }
+.soon { padding-bottom: 100px; }
+.soon .card { border-style: dashed; }
+</style>

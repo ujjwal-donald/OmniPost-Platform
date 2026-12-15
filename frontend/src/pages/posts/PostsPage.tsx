@@ -153,7 +153,7 @@ export function PostsPage() {
             <EmptyState title="No posts here yet">Start one with “New post”, or pick a Smart Template.</EmptyState>
           )
         ) : (
-          <ul className="flex flex-col">
+          <ul className="stagger flex flex-col">
             {posts.data!.items.map((p) => {
               const when = p.published_at ?? p.scheduled_at;
               const next = NEXT_STEP[p.status] ?? "Open";

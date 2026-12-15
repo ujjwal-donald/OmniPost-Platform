@@ -4,6 +4,7 @@ import { Link, useSearchParams } from "react-router";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PasswordMeter } from "@/components/PasswordMeter";
 import { Label } from "@/components/ui/label";
 import { api, ApiError, type Schemas } from "@/lib/api";
 
@@ -69,14 +70,15 @@ export function SetPasswordPage() {
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="new-password">New password</Label>
           <Input id="new-password" type="password" autoComplete="new-password" required value={password} onChange={(e) => setPassword(e.target.value)} className="h-11" />
+          <PasswordMeter password={password} />
           <p className="text-xs text-muted-foreground">At least 8 characters.</p>
         </div>
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="confirm-password">Type it again</Label>
           <Input id="confirm-password" type="password" autoComplete="new-password" required value={confirm} onChange={(e) => setConfirm(e.target.value)} className="h-11" />
         </div>
-        <Button type="submit" size="lg" className="mt-1 h-12 text-[15px]" disabled={busy || !password || !confirm}>
-          {busy ? "Saving…" : "Set password"}
+        <Button type="submit" size="lg" className="mt-1 h-12 text-[15px]" disabled={busy || !password || !confirm} loading={busy}>
+          Set password
         </Button>
       </form>
     </AuthLayout>

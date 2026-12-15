@@ -1,12 +1,31 @@
-# HTTPS in front of the whole app. Caddy gets and renews the TLS
-# certificate from Let's Encrypt automatically: DOMAIN must point at this
-# server and ports 80 and 443 must be open.
-{$DOMAIN} {
-	encode zstd gzip
+# HTTPS in front of everything. Caddy gets and renews the TLS certificates
+# from Let's Encrypt automatically: every name below must point at this
+# server (DNS A records) and ports 80 and 443 must be open.
+#
+#   SITE_DOMAIN   example.com       the public website
+#   www.          www.example.com   sends visitors to example.com
+#   DOMAIN        app.example.com   the app and its API
 
-	# Browsers only ever use HTTPS for this site from now on (HSTS).
+(common) {
+	encode zstd gzip
+	# Browsers only ever use HTTPS for these sites from now on (HSTS).
 	header Strict-Transport-Security "max-age=31536000; includeSubDomains"
 	header -Server
+}
+
+# The public website (static pages).
+{$SITE_DOMAIN} {
+	import common
+	reverse_proxy website:80
+}
+
+www.{$SITE_DOMAIN} {
+	redir https://{$SITE_DOMAIN}{uri} permanent
+}
+
+# The app.
+{$DOMAIN} {
+	import common
 
 	# Uploads: 100 MB videos plus form overhead (matches nginx).
 	request_body {

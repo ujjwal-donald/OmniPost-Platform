@@ -1,0 +1,11 @@
+---
+import { site } from '../site';
+// The word mark: first half in ink, second half in the accent.
+const name = site.name;
+const cut = Math.ceil(name.length / 2);
+const { size = 28 } = Astro.props as { size?: number };
+---
+<span class="bs logo" style={`font-size:${size}px`}>{name.slice(0, cut)}<span class="hl">{name.slice(cut)}</span></span>
+<style>
+.logo { font-weight: 900; letter-spacing: .04em; color: var(--ink); line-height: 1; }
+</style>

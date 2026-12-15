@@ -1,0 +1,22 @@
+---
+import { site } from '../site';
+import CityScene from './CityScene.astro';
+const { title = 'Go live. <span class="lit">Stay approved.</span>' } = Astro.props as { title?: string };
+---
+<section class="cta">
+<CityScene short road={false} />
+<div class="wrap in">
+<h2 class="bs big" set:html={title}></h2>
+<div class="btns">
+<a class="btn btn-acc btn-lg" href={site.registerUrl}>Start for free</a>
+<a class="btn btn-ghost btn-lg" href={site.loginUrl}>Log in</a>
+</div>
+</div>
+</section>
+
+<style>
+.cta { position: relative; overflow: hidden; background: var(--cta); }
+.in { position: relative; padding-block: 100px 250px; text-align: center; }
+.big { margin: 0 auto; font-size: clamp(52px, 7vw, 108px); line-height: .9; font-weight: 900; max-width: 960px; }
+.btns { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; margin-top: 36px; }
+</style>

@@ -20,10 +20,10 @@ from app.core.features import FEATURES, FEATURES_BY_KEY
 from app.db.session import get_admin_db
 from app.models import (
     AuditAction, Brand, FeatureValueType, Plan, PlanFeature, Post, SocialAccount, User,
-    Workspace, WorkspaceFeatureOverride, WorkspaceMember, WorkspaceRole, WorkspaceStatus,
+    Workspace, WorkspaceFeatureOverride, WorkspaceInvitation, WorkspaceMember, WorkspaceRole, WorkspaceStatus,
 )
 from app.schemas.admin import (
-    AdminMember, AdminMemberAdd, AdminMemberRole, AdminWorkspace, AdminWorkspaceCreate, ApprovalStats,
+    AdminInvitation, AdminMember, AdminMemberAdd, AdminMemberRole, AdminWorkspace, AdminWorkspaceCreate, ApprovalStats,
     AdminWorkspaceDetail, AdminWorkspaceFeature, AdminWorkspaceFeatures, AdminWorkspaceList,
     AdminWorkspaceUpdate, FeatureOverride, FeatureOverrideIn, Reasoned, TransferOwnership,
 )
@@ -243,6 +243,23 @@ async def list_members(workspace_id: UUID, db: AsyncSession = Depends(get_admin_
                         role=r.role.value, joined_at=r.joined_at) for r in rows.all()]
 
 
+@router.get("/{workspace_id}/invitations", response_model=list[AdminInvitation])
+async def list_invitations(workspace_id: UUID, db: AsyncSession = Depends(get_admin_db)):
+    """Invitations still waiting for an answer. Read-only: this API's database
+    role cannot read the link's secret, not even its hash."""
+    await workspace_or_404(db, workspace_id)
+    inv = WorkspaceInvitation
+    rows = await db.execute(
+        select(inv.id, inv.email, inv.role, inv.expires_at, inv.last_sent_at, inv.send_count, User.full_name)
+        .outerjoin(User, User.id == inv.invited_by_user_id)
+        .where(inv.workspace_id == workspace_id, inv.accepted_at.is_(None), inv.declined_at.is_(None),
+               inv.cancelled_at.is_(None), inv.expires_at > func.now())
+        .order_by(inv.created_at.desc()))
+    return [AdminInvitation(id=r.id, email=r.email, role=r.role.value, invited_by=r.full_name,
+                            expires_at=r.expires_at, last_sent_at=r.last_sent_at, send_count=r.send_count)
+            for r in rows.all()]
+
+
 @router.post("/{workspace_id}/members", response_model=MessageResponse, status_code=status.HTTP_201_CREATED)
 async def add_member(workspace_id: UUID, req: AdminMemberAdd, request: Request,
                      db: AsyncSession = Depends(get_admin_db),
@@ -294,6 +311,7 @@ async def remove_member(workspace_id: UUID, user_id: UUID, request: Request,
     member = await _member(db, workspace_id, user_id)
     if member.role == WorkspaceRole.OWNER:
         raise bad_request("The owner cannot be removed. Transfer ownership first.")
+    await accounts.void_invitations(db, workspace_id=workspace_id, user_id=user_id)
     await db.execute(delete(WorkspaceMember).where(WorkspaceMember.id == member.id))
     admin_audit(db, admin, request, action=AuditAction.DELETE, entity_type="WorkspaceMember",
                 entity_id=user_id, workspace_id=workspace_id, reason=reason,

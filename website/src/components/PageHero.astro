@@ -1,0 +1,20 @@
+---
+// Header band for inner pages: the menu bar over a short skyline, then the page title.
+import Header from './Header.astro';
+import CityScene from './CityScene.astro';
+const { eyebrow, title, lead } = Astro.props as { eyebrow: string; title: string; lead?: string };
+---
+<section class="ph">
+<CityScene short road={false} />
+<Header />
+<div class="wrap inner">
+<p class="eye">{eyebrow}</p>
+<h1 class="bs h2" set:html={title}></h1>
+{lead && <p class="lead">{lead}</p>}
+</div>
+</section>
+
+<style>
+.ph { position: relative; overflow: hidden; background: var(--hero); padding-bottom: 190px; }
+.inner { position: relative; padding-top: 48px; }
+</style>

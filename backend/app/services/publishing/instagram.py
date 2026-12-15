@@ -36,11 +36,15 @@ class InstagramAdapter(SocialPublishAdapter):
             errors.append("Instagram requires at least one image.")
         if len(media_urls) > 1:
             errors.append("MVP supports a single image per Instagram post; carousels arrive in Phase 2.")
+        # A video would be sent as image_url and refused by Meta only at publish time.
+        if any(m.kind == "video" for m in media or []):
+            errors.append("Instagram Reels and video posts arrive in Phase 2. Use a photo, "
+                          "or leave Instagram out of this post.")
         return errors
 
     def publish(self, caption, media_urls, access_token, account_metadata, hashtags=None, cta=None,
                 media=None) -> dict[str, Any]:
-        errors = self.validate_media(media_urls)
+        errors = self.validate_media(media_urls, media)
         if errors:
             raise PermanentPublishError("; ".join(errors))
 

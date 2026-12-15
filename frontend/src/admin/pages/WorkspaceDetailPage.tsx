@@ -4,13 +4,13 @@ import { Link, NavLink, useParams } from "react-router";
 
 import {
   adminSend, useAdmin, useFeatures, usePlans,
-  type AdminBrand, type AdminMember, type AdminPostList, type AdminSocialAccount, type AdminWorkspaceDetail,
+  type AdminBrand, type AdminInvitation, type AdminMember, type AdminPostList, type AdminSocialAccount, type AdminWorkspaceDetail,
   type AuditList, type UsageRow, type WorkspaceFeature, type WorkspaceFeatures,
 } from "../api";
 import { useSlip, type Vals } from "../ChangeSlip";
 import {
   Chip, ErrorState, fmtDate, fmtDateTime, fmtShort, limitText, num, Pager, PageHead, Region,
-  SelectField, Skeleton, TrailItem, useCrumbs, valueText, WsStatus,
+  SelectField, shareText, Skeleton, TrailItem, useCrumbs, valueText, WsStatus,
 } from "../ui";
 import { planOptions } from "./WorkspacesPage";
 
@@ -269,6 +269,7 @@ function MembersTab({ w, members }: TabProps & { members: UseQueryResult<AdminMe
     submit: (_v, reason) => adminSend("DELETE", `${base}/${m.user_id}`, {}, reason).then(() => undefined),
   });
   return (
+    <>
     <section className="panel" aria-labelledby="h-mem">
       <div className="panel__head"><h2 id="h-mem">Members</h2><button className="btn" type="button" onClick={add}>Add member</button></div>
       <Region q={members} what="members" rows={4}>
@@ -295,6 +296,38 @@ function MembersTab({ w, members }: TabProps & { members: UseQueryResult<AdminMe
                         )}
                       </div>
                     </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Region>
+    </section>
+    <InvitationsPanel w={w} />
+    </>
+  );
+}
+
+/** Read-only: the owner and managers invite, resend and cancel. */
+function InvitationsPanel({ w }: TabProps) {
+  const q = useAdmin<AdminInvitation[]>(["workspace", w.id, "invitations"], `/workspaces/${w.id}/invitations`);
+  return (
+    <section className="panel" aria-labelledby="h-inv">
+      <div className="panel__head"><h2 id="h-inv">Waiting invitations</h2><p>Sent by the team. The link itself is never shown: this console’s database role cannot read it.</p></div>
+      <Region q={q} what="invitations" rows={2} isEmpty={(d) => d.length === 0} empty={{ title: "No invitations waiting", text: "Invitations this team emails appear here until they are answered or expire." }}>
+        {(list) => (
+          <div className="table-scroll">
+            <table className="table">
+              <thead><tr><th scope="col">Email</th><th scope="col">Role</th><th scope="col">Invited by</th><th scope="col" className="num">Sent</th><th scope="col">Expires</th></tr></thead>
+              <tbody>
+                {list.map((i) => (
+                  <tr key={i.id}>
+                    <td>{i.email}</td>
+                    <td><Chip>{i.role === "admin" ? "Manager" : "Member"}</Chip></td>
+                    <td className="small">{i.invited_by ?? ""}</td>
+                    <td className="num">{i.send_count}</td>
+                    <td className="mono cool">{fmtDateTime(i.expires_at)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -410,7 +443,7 @@ function UsageTab({ w }: TabProps) {
             <div className="reading" key={key}>
               <dt>{label}</dt>
               <dd className={over ? "is-bad" : undefined}>{num(used)}</dd>
-              <p className="sub">of <span className="mono">{lim === 0 ? "0 (off)" : limitText(lim)}</span></p>
+              <dd className="sub">of <span className="mono">{lim === 0 ? "0 (off)" : limitText(lim)}</span></dd>
             </div>
           );
         };
@@ -433,10 +466,40 @@ function UsageTab({ w }: TabProps) {
               {cell("Media stored, MB", Math.round(r.media_stored_mb), "max_storage_mb")}
             </dl>
             <p className="small muted">Last 30 days: <span className="mono">{r.posts_created}</span> posts created, <span className="mono">{r.posts_published}</span> published, <span className="mono">{num(Math.round(r.media_uploaded_mb))}</span> MB uploaded.</p>
+            <AIUse r={r} />
           </>
         );
       }}
     </Region>
+  );
+}
+
+/** This month's AI writing in numbers. What was asked and written is never stored, so never shown. */
+function AIUse({ r }: { r: UsageRow }) {
+  const { ai } = r;
+  const limit = r.limits.max_ai_tokens_per_month;
+  const reading = (label: string, value: number, sub: string) => (
+    <div className="reading"><dt>{label}</dt><dd>{num(value)}</dd><dd className="sub">{sub}</dd></div>
+  );
+  return (
+    <section className="panel" aria-labelledby="h-ai">
+      <div className="panel__head"><h2 id="h-ai">AI writing this month</h2><p>Counts only. What people asked for and what the AI wrote are not stored.</p></div>
+      <div className="panel__body">
+        <dl className="readings readings--4">
+          <div className="reading">
+            <dt>Tokens used</dt>
+            <dd className={(ai.percent_of_limit ?? 0) > 100 ? "is-bad" : undefined}>{num(ai.tokens_used)}</dd>
+            <dd className="sub">of <span className="mono">{limit === 0 ? "0 (off)" : limitText(limit)}</span>{ai.percent_of_limit != null && `, ${shareText(ai.percent_of_limit, ai.tokens_used)}`}</dd>
+          </div>
+          {reading("Completed", ai.completed, "count as used")}
+          {reading("Refused", ai.refused, "not charged")}
+          {reading("Failed", ai.failed, "not charged")}
+        </dl>
+        {(ai.running > 0 || ai.interrupted > 0) && (
+          <p className="small muted">Also <span className="mono">{ai.running}</span> running now and <span className="mono">{ai.interrupted}</span> interrupted before an answer came back. Neither counts as used.</p>
+        )}
+      </div>
+    </section>
   );
 }
 

@@ -400,7 +400,9 @@ The API **refuses to start** if a required value is missing or invalid, and the 
 Not needed for development or demos: the seeded test accounts simulate publishing end to end.
 
 - **Connect real Facebook / Instagram:** create a Meta developer app (type *Business*), add *Facebook Login for Business*, set the redirect URL to `http://localhost:8000/api/v1/social/callback/facebook`, and put the app ID and secret into `META_APP_ID` / `META_APP_SECRET`. In development mode only people with a role on the Meta app can connect their Pages. See the licences notes in [04_progress_and_roadmap.md](04_progress_and_roadmap.md).
-- **Real photo publishing needs S3-compatible storage,** because Meta downloads images by URL. Locally: `docker compose up -d minio`, create the bucket `ai-content-media` in the MinIO console at http://localhost:9001 (user and password `minioadmin`), then set `STORAGE_BACKEND=s3` in `.env` and restart the API and worker. In staging and production use Cloudflare R2 or AWS S3.
+- **Real photo publishing needs S3-compatible storage on the internet,** because Meta downloads images by URL. Create a **private** bucket and a key limited to it, then set `STORAGE_BACKEND=s3`, `S3_BUCKET`, `S3_REGION`, `S3_ENDPOINT_URL`, `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY` in `.env`. For testing, Backblaze B2 gives 10 GB free without a card (endpoint `https://s3.us-west-004.backblazeb2.com`, region `us-west-004`; use the ones your bucket shows). In staging and production use Cloudflare R2 or AWS S3.
+- **MinIO** (optional, on your own machine) exercises the S3 code only; Meta cannot download from it. `docker compose up -d minio`, create the bucket `ai-content-media` in the console at http://localhost:9001 (user and password `minioadmin`), and set `STORAGE_BACKEND=s3`. If the whole app runs in Docker, also set `S3_ENDPOINT_URL=http://minio:9000`.
+- After changing `.env`, restart the API and worker. In Docker: `docker compose up -d --force-recreate api worker beat`.
 
 ---
 

@@ -230,8 +230,10 @@ export function ApprovalActions({
   const [rejectOpen, setRejectOpen] = useState(false);
   const [reason, setReason] = useState("");
 
-  const refresh = () => {
-    qc.invalidateQueries({ queryKey: keys.post(post.id) });
+  /** The server answers with the updated post: show it at once instead of
+   * loading it again, so the page changes in one step and the photos stay. */
+  const refresh = (updated: Post) => {
+    qc.setQueryData(keys.post(post.id), updated);
     qc.invalidateQueries({ queryKey: keys.history(post.id) });
     qc.invalidateQueries({ queryKey: ["ws-posts"] });
   };
@@ -239,31 +241,31 @@ export function ApprovalActions({
 
   const approve = useMutation({
     mutationFn: () => api<Post>(`/posts/${post.id}/approve`, { method: "POST" }),
-    onSuccess: () => {
-      // The scheduling panel appears once the post refreshes; the action takes the user straight to it.
+    onSuccess: (updated) => {
+      // The scheduling panel is on the page from this moment, so the action can take the user straight to it.
+      refresh(updated);
       toast.success("Approved. It’s ready to schedule.", {
         action: { label: "Schedule now", onClick: () => focusPublishPanel() },
         duration: 10_000,
       });
-      refresh();
     },
     onError,
   });
   const reject = useMutation({
     mutationFn: () => api<Post>(`/posts/${post.id}/reject`, { method: "POST", body: { reason } }),
-    onSuccess: () => {
+    onSuccess: (updated) => {
       toast.success("Sent back with your comments.");
       setRejectOpen(false);
       setReason("");
-      refresh();
+      refresh(updated);
     },
     onError,
   });
   const withdraw = useMutation({
     mutationFn: () => api<Post>(`/posts/${post.id}/withdraw`, { method: "POST" }),
-    onSuccess: () => {
+    onSuccess: (updated) => {
       toast.success("Back to draft. You can edit it now.");
-      refresh();
+      refresh(updated);
     },
     onError,
   });
@@ -281,8 +283,8 @@ export function ApprovalActions({
           <Button variant="outline" size={size} onClick={() => setRejectOpen(true)}>
             Request changes
           </Button>
-          <Button className="btn-depth" size={size} onClick={() => approve.mutate()} disabled={approve.isPending}>
-            <ShieldCheck aria-hidden="true" /> {approve.isPending ? "Approving…" : "Approve"}
+          <Button className="btn-depth" size={size} onClick={() => approve.mutate()} disabled={approve.isPending} loading={approve.isPending}>
+            <ShieldCheck aria-hidden="true" /> Approve
           </Button>
         </>
       )}

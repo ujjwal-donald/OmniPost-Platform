@@ -28,7 +28,7 @@ export function BrandChoices({
           <button
             type="button"
             onClick={() => onPick(b)}
-            className="flex min-h-14 w-full items-center gap-3 rounded-xl border bg-card px-3 py-2 text-left transition-colors hover:border-primary/60 hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            className="lift flex min-h-14 w-full items-center gap-3 rounded-xl border bg-card px-3 py-2 text-left hover:border-primary/60 hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
           >
             <BrandLogo brand={b} className="size-10 rounded-lg" />
             <span className="min-w-0 flex-1">

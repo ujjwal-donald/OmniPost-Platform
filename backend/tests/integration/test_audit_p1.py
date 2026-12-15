@@ -10,7 +10,7 @@ pytestmark = pytest.mark.integration
 def _session_cookies(api) -> tuple[str, str]:
     """Register a fresh user; return its (refresh, csrf) cookie values."""
     email = f"{uuid.uuid4().hex[:10]}@example.com"
-    r = api.post("/api/v1/auth/register", json={"email": email, "password": "password123", "full_name": "Tabs"})
+    r = api.post("/api/v1/auth/register", json={"email": email, "password": "password123", "full_name": "Tabs", "accept_terms": True})
     assert r.status_code == 201, r.text
     return r.cookies["refresh_token"], r.cookies["csrf_token"]
 

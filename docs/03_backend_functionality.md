@@ -25,10 +25,15 @@ Everything below is built, working and covered by tests. All endpoints live unde
 |---|---|
 | List / create workspaces | `GET`, `POST /workspaces` |
 | View / update workspace settings | `GET`, `PATCH /workspaces/{id}` |
-| List / add members | `GET`, `POST /workspaces/{id}/members` |
+| List members | `GET /workspaces/{id}/members` |
+| Invite by email; list, resend, cancel | `GET`, `POST /workspaces/{id}/invitations`, `POST …/{invitation}/resend`, `DELETE …/{invitation}` |
+| The invited person: see, join, accept, decline | `POST /invitations/view`, `/join`, `/accept`, `/decline` |
+| Add an existing login at once (until staff switch it off) | `POST /workspaces/{id}/members` |
 | Usage summary (posts created, media uploaded, posts published, storage used) | `GET /workspaces/{id}/usage?days=30` |
 
-- Three roles: **owner** (everything), **admin** (approve posts, connect accounts, add members), **member** (create and submit posts).
+- Three roles: **owner** (everything), **admin**, shown as *Manager* (approve posts, connect accounts, invite members), **member** (create and submit posts).
+- **Invitations:** the owner invites members and managers, a manager invites members only. The person gets a one-time link by email (7 days by default). A new person chooses a name and password and joins the team directly, with no workspace of their own; someone with a login signs in and accepts. The link goes to that inbox only and no API returns it. An existing login needs the link **and** being signed in as that address. Waiting invitations count towards the plan's member limit. Needs email on the server (`EMAIL_BACKEND`); without it the invite form says so.
+- **Signing out is immediate:** choosing a new password, or staff pressing "sign out everywhere", refuses access tokens issued before that moment.
 - **Self-approval setting:** a one-person business can approve its own posts; once a second member joins, the setting switches off automatically so author and approver must be different people. The owner can change it at any time.
 
 ## 3.3 Brands

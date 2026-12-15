@@ -219,11 +219,12 @@ async def new_setup_link(user_id: UUID, req: Reasoned, request: Request,
 async def force_logout(user_id: UUID, req: Reasoned, request: Request,
                        db: AsyncSession = Depends(get_admin_db),
                        admin: User = Depends(require_super_admin)):
-    """End every session of a login. Each device is signed out when its
-    current access token runs out (within ACCESS_TOKEN_EXPIRE_MINUTES); to
-    cut access off at once, deactivate the login instead."""
+    """End every session of a login, at once: the next request from every
+    device is refused, whether or not its access token has run out."""
     await user_or_404(db, user_id)
     ended = await _end_sessions(db, user_id)
+    await db.execute(update(User).where(User.id == user_id)
+                     .values(sessions_valid_after=datetime.now(timezone.utc)))
     admin_audit(db, admin, request, action=AuditAction.FORCE_LOGOUT, entity_type="User", entity_id=user_id,
                 reason=req.reason, changes={"after": {"sessions_ended": ended}})
     await db.commit()

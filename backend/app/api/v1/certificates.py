@@ -77,6 +77,7 @@ class PublicCertificateResponse(BaseModel):
     approved_by: str
     approver_kind: str             # manager | client
     fingerprint: str
+    ai_assisted: bool = False      # the draft started from AI-written text (no model or names here)
     published: list[dict]          # [{platform, published_at}] — completed only, no links
 
 
@@ -97,7 +98,7 @@ async def _response(db, cert: ApprovalCertificate, workspace: Workspace) -> Cert
                for m in snap.get("media", [])],
         approval={k: snap.get(k) for k in (
             "brand_name", "workspace_name", "submitted_by", "submitted_at", "due_at", "approver",
-            "assigned_name", "acted_by_assignee", "link", "reminders", "backfilled")},
+            "assigned_name", "acted_by_assignee", "link", "reminders", "backfilled", "ai")},
         trail=snap.get("trail", []),
         published=[PublishedEntry(**p) for p in standing["published"]],
     )
@@ -160,6 +161,7 @@ async def verify(certificate_id: str, request: Request, response: Response, db=D
         approved_by=(snap.get("approver") or {}).get("name") or "",
         approver_kind=(snap.get("approver") or {}).get("kind") or "manager",
         fingerprint=cert.content_hash,
+        ai_assisted=bool(snap.get("ai")),
         published=[{"platform": p["platform"], "published_at": p["published_at"]}
                    for p in standing["published"] if p["status"] == "completed"],
     )

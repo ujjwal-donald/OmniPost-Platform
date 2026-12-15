@@ -110,6 +110,9 @@ class NotificationType(str, enum.Enum):
     APPROVAL_ESCALATED = "approval_escalated"
     # Publishing (0011): a post failed or only partly went out.
     PUBLISH_FAILED = "publish_failed"
+    # Team invitations (0012)
+    INVITATION_ACCEPTED = "invitation_accepted"
+    INVITATION_DECLINED = "invitation_declined"
 
 
 class ReminderStage(str, enum.Enum):
@@ -201,3 +204,7 @@ class AuditAction(str, enum.Enum):
     REVOKE_LINK = "REVOKE_LINK"
     ASSIGN = "ASSIGN"
     CONTACT_CHANGE = "CONTACT_CHANGE"
+    # Team invitations (0012)
+    INVITE_ACCEPT = "INVITE_ACCEPT"
+    INVITE_DECLINE = "INVITE_DECLINE"
+    INVITE_CANCEL = "INVITE_CANCEL"

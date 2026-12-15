@@ -1,0 +1,35 @@
+---
+import { site, footerLinks } from '../site';
+import Logo from './Logo.astro';
+---
+<footer class="foot">
+<div class="wrap top">
+<div class="about">
+<Logo size={28} />
+<p class="mut">Create, approve and publish social posts — with proof.</p>
+<p class="mut small">Questions? <a href={`mailto:${site.email}`}>{site.email}</a></p>
+</div>
+<div class="cols">
+{footerLinks.map((col) => (
+<div class="col">
+<strong>{col.title}</strong>
+{col.links.map((l) => <a href={l.href}>{l.label}</a>)}
+</div>
+))}
+</div>
+</div>
+<p class="wrap mut copy">© {site.year} {site.company}. All rights reserved.</p>
+</footer>
+
+<style>
+.foot { background: var(--foot); border-top: 1px solid var(--line); }
+.top { display: flex; flex-wrap: wrap; gap: 40px; justify-content: space-between; padding-block: 48px 28px; }
+.about { flex: 1 1 260px; }
+.about p { margin: 10px 0 0; font-size: 15px; line-height: 1.6; max-width: 300px; }
+.small { font-size: 14px; }
+.cols { display: flex; flex-wrap: wrap; gap: 56px; font-size: 15px; }
+.col { display: flex; flex-direction: column; gap: 10px; }
+.col strong { color: var(--acc-text); }
+.copy { padding-block: 18px 36px; font-size: 14px; margin: 0 auto; }
+@media (max-width: 600px) { .cols { gap: 32px; } }
+</style>

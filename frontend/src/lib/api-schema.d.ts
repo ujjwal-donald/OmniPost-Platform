@@ -276,6 +276,141 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workspaces/{workspace_id}/invitations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Invitations */
+        get: operations["list_invitations_api_v1_workspaces__workspace_id__invitations_get"];
+        put?: never;
+        /**
+         * Create Invitation
+         * @description Email someone a link to join. The answer is the same whether or not
+         *     the address has a login.
+         */
+        post: operations["create_invitation_api_v1_workspaces__workspace_id__invitations_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/invitations/{invitation_id}/resend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Resend Invitation */
+        post: operations["resend_invitation_api_v1_workspaces__workspace_id__invitations__invitation_id__resend_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/invitations/{invitation_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Cancel Invitation */
+        delete: operations["cancel_invitation_api_v1_workspaces__workspace_id__invitations__invitation_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/invitations/view": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * View Invitation
+         * @description What the page shows. Changes nothing: mail scanners open links too.
+         */
+        post: operations["view_invitation_api_v1_invitations_view_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/invitations/join": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Join As New Person
+         * @description A person without a login: choose a name and password, and join. No
+         *     workspace of their own is created. The emailed link proved the address.
+         */
+        post: operations["join_as_new_person_api_v1_invitations_join_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/invitations/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Accept As Existing Login
+         * @description An existing login needs both: the emailed link, and being signed in as
+         *     that address. Neither is enough alone.
+         */
+        post: operations["accept_as_existing_login_api_v1_invitations_accept_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/invitations/decline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Decline Invitation */
+        post: operations["decline_invitation_api_v1_invitations_decline_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workspaces/{workspace_id}/brands": {
         parameters: {
             query?: never;
@@ -996,6 +1131,104 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/public/contact": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send Contact */
+        post: operations["send_contact_api_v1_public_contact_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/ai/allowance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ai Allowance
+         * @description Whether AI writing can be used in this workspace now, and how much of
+         *     the month's allowance is used. Any member may ask.
+         */
+        get: operations["ai_allowance_api_v1_workspaces__workspace_id__ai_allowance_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/brands/{brand_id}/ai/captions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Write Captions
+         * @description Three post options (caption, hashtags, call to action) from a short brief.
+         */
+        post: operations["write_captions_api_v1_brands__brand_id__ai_captions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/brands/{brand_id}/ai/rewrite": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rewrite Caption
+         * @description Three rewrites of a caption: shorter, friendlier, more formal, or in the brand's language.
+         */
+        post: operations["rewrite_caption_api_v1_brands__brand_id__ai_rewrite_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/brands/{brand_id}/ai/hashtags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Suggest Hashtags
+         * @description Hashtags for a caption (one option holding the list).
+         */
+        post: operations["suggest_hashtags_api_v1_brands__brand_id__ai_hashtags_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workspaces/{workspace_id}/calendar": {
         parameters: {
             query?: never;
@@ -1380,6 +1613,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/workspaces/{workspace_id}/invitations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Invitations
+         * @description Invitations still waiting for an answer. Read-only: this API's database
+         *     role cannot read the link's secret, not even its hash.
+         */
+        get: operations["list_invitations_api_v1_admin_workspaces__workspace_id__invitations_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/workspaces/{workspace_id}/members/{user_id}": {
         parameters: {
             query?: never;
@@ -1522,9 +1776,8 @@ export interface paths {
         put?: never;
         /**
          * Force Logout
-         * @description End every session of a login. Each device is signed out when its
-         *     current access token runs out (within ACCESS_TOKEN_EXPIRE_MINUTES); to
-         *     cut access off at once, deactivate the login instead.
+         * @description End every session of a login, at once: the next request from every
+         *     device is refused, whether or not its access token has run out.
          */
         post: operations["force_logout_api_v1_admin_users__user_id__force_logout_post"];
         delete?: never;
@@ -1886,10 +2139,140 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/alerts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Alerts */
+        get: operations["list_alerts_api_v1_admin_alerts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/alerts/{alert_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Alert */
+        patch: operations["update_alert_api_v1_admin_alerts__alert_id__patch"];
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AIAllowance */
+        AIAllowance: {
+            /** Available */
+            available: boolean;
+            /** Reason */
+            reason?: string | null;
+            /** Used Tokens */
+            used_tokens: number;
+            /** Limit Tokens */
+            limit_tokens?: number | null;
+            /**
+             * Resets At
+             * Format: date-time
+             */
+            resets_at: string;
+        };
+        /** AIHashtagsRequest */
+        AIHashtagsRequest: {
+            /** Platforms */
+            platforms?: string[];
+            /** Caption */
+            caption: string;
+        };
+        /** AIOption */
+        AIOption: {
+            /** Caption */
+            caption?: string | null;
+            /**
+             * Hashtags
+             * @default []
+             */
+            hashtags: string[];
+            /** Cta */
+            cta?: string | null;
+            /**
+             * Problems
+             * @default []
+             */
+            problems: string[];
+        };
+        /** AIResponse */
+        AIResponse: {
+            /**
+             * Generation Id
+             * Format: uuid
+             */
+            generation_id: string;
+            /** Model */
+            model: string;
+            /** Options */
+            options: components["schemas"]["AIOption"][];
+        };
+        /** AIRewriteRequest */
+        AIRewriteRequest: {
+            /** Platforms */
+            platforms?: string[];
+            /** Caption */
+            caption: string;
+            /**
+             * Style
+             * @enum {string}
+             */
+            style: "shorter" | "friendlier" | "more_formal" | "brand_language";
+            /** Hashtags */
+            hashtags?: string[];
+            /** Cta */
+            cta?: string | null;
+        };
+        /**
+         * AIUsage
+         * @description AI writing this calendar month (UTC). Counts only: what people asked
+         *     and what the AI wrote are never stored, so they can't be shown here.
+         */
+        AIUsage: {
+            /** Completed */
+            completed: number;
+            /** Refused */
+            refused: number;
+            /** Failed */
+            failed: number;
+            /** Running */
+            running: number;
+            /** Interrupted */
+            interrupted: number;
+            /** Tokens Used */
+            tokens_used: number;
+            /** Percent Of Limit */
+            percent_of_limit: number | null;
+        };
+        /** AIWriteRequest */
+        AIWriteRequest: {
+            /** Platforms */
+            platforms?: string[];
+            /** Brief */
+            brief: string;
+        };
         /** AccessTokenResponse */
         AccessTokenResponse: {
             /** Access Token */
@@ -1940,6 +2323,75 @@ export interface components {
             /** @default member */
             role: components["schemas"]["WorkspaceRole"];
         };
+        /** AdminAlertList */
+        AdminAlertList: {
+            /** Total */
+            total: number;
+            /** Page */
+            page: number;
+            /** Limit */
+            limit: number;
+            /** Items */
+            items: components["schemas"]["AdminAlertRow"][];
+        };
+        /**
+         * AdminAlertRow
+         * @description Something staff should look at: raised by the nightly usage check and
+         *     the client-link abuse scan. `details` holds counts only.
+         */
+        AdminAlertRow: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Alert Type */
+            alert_type: string;
+            /** Severity */
+            severity: string;
+            /** Status */
+            status: string;
+            /** Workspace Id */
+            workspace_id?: string | null;
+            /** Workspace Name */
+            workspace_name?: string | null;
+            /** Details */
+            details: Record<string, never>;
+            /**
+             * First Seen At
+             * Format: date-time
+             */
+            first_seen_at: string;
+            /**
+             * Last Seen At
+             * Format: date-time
+             */
+            last_seen_at: string;
+            /** Resolved At */
+            resolved_at?: string | null;
+            /** Resolution Note */
+            resolution_note?: string | null;
+        };
+        /**
+         * AdminAlertType
+         * @enum {string}
+         */
+        AdminAlertType: "over_limit" | "usage_mismatch" | "usage_spike" | "repeat_signups" | "high_failure_rate" | "link_guessing" | "link_volume_spike";
+        /**
+         * AdminAlertUpdate
+         * @description Acknowledge ("seen, looking into it") or resolve ("dealt with").
+         *     A resolved alert stays resolved; if the cause is still there, the next
+         *     check opens a new one.
+         */
+        AdminAlertUpdate: {
+            /** Reason */
+            reason: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "acknowledged" | "resolved";
+        };
         /** AdminFeature */
         AdminFeature: {
             /** Key */
@@ -1956,6 +2408,32 @@ export interface components {
             global_enabled: boolean;
             /** Is Active */
             is_active: boolean;
+        };
+        /** AdminInvitation */
+        AdminInvitation: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Email */
+            email: string;
+            /** Role */
+            role: string;
+            /** Invited By */
+            invited_by?: string | null;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /**
+             * Last Sent At
+             * Format: date-time
+             */
+            last_sent_at: string;
+            /** Send Count */
+            send_count: number;
         };
         /** AdminMember */
         AdminMember: {
@@ -2675,7 +3153,7 @@ export interface components {
          * AuditAction
          * @enum {string}
          */
-        AuditAction: "CREATE" | "UPDATE" | "DELETE" | "PUBLISH" | "SUBMIT" | "APPROVE" | "REJECT" | "SCHEDULE" | "CONNECT" | "DISCONNECT" | "INVITE" | "ROLE_CHANGE" | "VIEW" | "SUSPEND" | "REACTIVATE" | "PLAN_CHANGE" | "FEATURE_CHANGE" | "SETTING_CHANGE" | "OWNERSHIP_TRANSFER" | "SETUP_LINK" | "FORCE_LOGOUT" | "ALERT_UPDATE" | "SHARE_LINK" | "REVOKE_LINK" | "ASSIGN" | "CONTACT_CHANGE";
+        AuditAction: "CREATE" | "UPDATE" | "DELETE" | "PUBLISH" | "SUBMIT" | "APPROVE" | "REJECT" | "SCHEDULE" | "CONNECT" | "DISCONNECT" | "INVITE" | "ROLE_CHANGE" | "VIEW" | "SUSPEND" | "REACTIVATE" | "PLAN_CHANGE" | "FEATURE_CHANGE" | "SETTING_CHANGE" | "OWNERSHIP_TRANSFER" | "SETUP_LINK" | "FORCE_LOGOUT" | "ALERT_UPDATE" | "SHARE_LINK" | "REVOKE_LINK" | "ASSIGN" | "CONTACT_CHANGE" | "INVITE_ACCEPT" | "INVITE_DECLINE" | "INVITE_CANCEL";
         /** AuditList */
         AuditList: {
             /** Total */
@@ -3041,6 +3519,31 @@ export interface components {
             /** Authorization Url */
             authorization_url: string;
         };
+        /** ContactIn */
+        ContactIn: {
+            /**
+             * Kind
+             * @default contact
+             * @enum {string}
+             */
+            kind: "contact" | "early_access";
+            /** Name */
+            name: string;
+            /**
+             * Email
+             * Format: email
+             */
+            email: string;
+            /** Company */
+            company?: string | null;
+            /** Message */
+            message: string;
+            /**
+             * Website
+             * @default
+             */
+            website: string;
+        };
         /** ContactOption */
         ContactOption: {
             /**
@@ -3168,6 +3671,128 @@ export interface components {
             partially_published: components["schemas"]["PostResponse"][];
             /** Scheduled */
             scheduled: components["schemas"]["PostResponse"][];
+        };
+        /** InvitationCreate */
+        InvitationCreate: {
+            /**
+             * Email
+             * Format: email
+             */
+            email: string;
+            /** @default member */
+            role: components["schemas"]["WorkspaceRole"];
+        };
+        /** InvitationDecline */
+        InvitationDecline: {
+            /** Token */
+            token: string;
+            /**
+             * Stop
+             * @default false
+             */
+            stop: boolean;
+        };
+        /**
+         * InvitationJoin
+         * @description A new person: the address comes from the invitation, never from here.
+         */
+        InvitationJoin: {
+            /** Email */
+            email?: string | null;
+            /** Password */
+            password: string;
+            /** Full Name */
+            full_name: string;
+            /**
+             * Accept Terms
+             * @default false
+             */
+            accept_terms: boolean;
+            /** Token */
+            token: string;
+        };
+        /** InvitationJoined */
+        InvitationJoined: {
+            /**
+             * Workspace Id
+             * Format: uuid
+             */
+            workspace_id: string;
+            /** Workspace Name */
+            workspace_name: string;
+        };
+        /** InvitationList */
+        InvitationList: {
+            /** Email Enabled */
+            email_enabled: boolean;
+            /** Direct Add Allowed */
+            direct_add_allowed: boolean;
+            /** Expires In Hours */
+            expires_in_hours: number;
+            /** Items */
+            items: components["schemas"]["InvitationRow"][];
+        };
+        /** InvitationRow */
+        InvitationRow: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Email */
+            email: string;
+            /** Role */
+            role: string;
+            /** Invited By */
+            invited_by?: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "waiting" | "expired" | "declined";
+            /**
+             * Delivery
+             * @enum {string}
+             */
+            delivery: "sending" | "sent" | "failed";
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /**
+             * Last Sent At
+             * Format: date-time
+             */
+            last_sent_at: string;
+            /** Can Manage */
+            can_manage: boolean;
+        };
+        /** InvitationToken */
+        InvitationToken: {
+            /** Token */
+            token: string;
+        };
+        /** InvitationView */
+        InvitationView: {
+            /** Workspace Name */
+            workspace_name: string;
+            /** Role */
+            role: string;
+            /** Invited By */
+            invited_by?: string | null;
+            /** Email */
+            email: string;
+            /**
+             * Account
+             * @enum {string}
+             */
+            account: "new" | "existing";
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
         };
         /** JobResponse */
         JobResponse: {
@@ -3408,6 +4033,8 @@ export interface components {
             cta?: string | null;
             /** Platform Targets */
             platform_targets?: Record<string, never> | null;
+            /** Ai Generation Ids */
+            ai_generation_ids?: string[];
         };
         /** PostListResponse */
         PostListResponse: {
@@ -3504,6 +4131,11 @@ export interface components {
             approval_due_at?: string | null;
             /** Approval Due Tz */
             approval_due_tz?: string | null;
+            /**
+             * Ai Assisted
+             * @default false
+             */
+            ai_assisted: boolean;
         };
         /**
          * PostStatus
@@ -3522,6 +4154,8 @@ export interface components {
             cta?: string | null;
             /** Platform Targets */
             platform_targets?: Record<string, never> | null;
+            /** Ai Generation Ids */
+            ai_generation_ids?: string[] | null;
         };
         /** PublicCertificateResponse */
         PublicCertificateResponse: {
@@ -3548,6 +4182,11 @@ export interface components {
             approver_kind: string;
             /** Fingerprint */
             fingerprint: string;
+            /**
+             * Ai Assisted
+             * @default false
+             */
+            ai_assisted: boolean;
             /** Published */
             published: Record<string, never>[];
         };
@@ -3680,6 +4319,11 @@ export interface components {
             password: string;
             /** Full Name */
             full_name: string;
+            /**
+             * Accept Terms
+             * @default false
+             */
+            accept_terms: boolean;
         };
         /** RejectRequest */
         RejectRequest: {
@@ -3945,6 +4589,11 @@ export interface components {
             approval_due_at?: string | null;
             /** Approval Due Tz */
             approval_due_tz?: string | null;
+            /**
+             * Ai Assisted
+             * @default false
+             */
+            ai_assisted: boolean;
             approval_link?: components["schemas"]["NewLinkResponse"] | null;
         };
         /** SuggestedReviewer */
@@ -4032,6 +4681,7 @@ export interface components {
             posts_logged_this_month: number;
             /** Posts In Table This Month */
             posts_in_table_this_month: number;
+            ai: components["schemas"]["AIUsage"];
             /** Limits */
             limits: {
                 [key: string]: number | null;
@@ -4726,6 +5376,268 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["AddMemberRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_invitations_api_v1_workspaces__workspace_id__invitations_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitationList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_invitation_api_v1_workspaces__workspace_id__invitations_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvitationCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    resend_invitation_api_v1_workspaces__workspace_id__invitations__invitation_id__resend_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+                invitation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_invitation_api_v1_workspaces__workspace_id__invitations__invitation_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+                invitation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    view_invitation_api_v1_invitations_view_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvitationToken"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitationView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    join_as_new_person_api_v1_invitations_join_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvitationJoin"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    accept_as_existing_login_api_v1_invitations_accept_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvitationToken"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitationJoined"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    decline_invitation_api_v1_invitations_decline_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvitationDecline"];
             };
         };
         responses: {
@@ -6336,6 +7248,175 @@ export interface operations {
             };
         };
     };
+    send_contact_api_v1_public_contact_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContactIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ai_allowance_api_v1_workspaces__workspace_id__ai_allowance_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIAllowance"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    write_captions_api_v1_brands__brand_id__ai_captions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brand_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AIWriteRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rewrite_caption_api_v1_brands__brand_id__ai_rewrite_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brand_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AIRewriteRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    suggest_hashtags_api_v1_brands__brand_id__ai_hashtags_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brand_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AIHashtagsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     calendar_api_v1_workspaces__workspace_id__calendar_get: {
         parameters: {
             query?: {
@@ -7074,6 +8155,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MessageResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_invitations_api_v1_admin_workspaces__workspace_id__invitations_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminInvitation"][];
                 };
             };
             /** @description Validation Error */
@@ -8098,6 +9210,77 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AuditList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_alerts_api_v1_admin_alerts_get: {
+        parameters: {
+            query?: {
+                /** @description live = open or acknowledged */
+                state?: "live" | "open" | "acknowledged" | "resolved" | "all";
+                alert_type?: components["schemas"]["AdminAlertType"] | null;
+                workspace_id?: string | null;
+                page?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminAlertList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_alert_api_v1_admin_alerts__alert_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                alert_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminAlertUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminAlertRow"];
                 };
             };
             /** @description Validation Error */

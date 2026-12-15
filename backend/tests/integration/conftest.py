@@ -97,7 +97,7 @@ class Actor:
 
 def register(api, name: str = "Owner") -> Actor:
     email = f"{uuid.uuid4().hex[:10]}@example.com"
-    r = api.post("/api/v1/auth/register", json={"email": email, "password": "password123", "full_name": name})
+    r = api.post("/api/v1/auth/register", json={"email": email, "password": "password123", "full_name": name, "accept_terms": True})
     assert r.status_code == 201, r.text
     body = r.json()
     headers = {"Authorization": f"Bearer {body['access_token']}"}

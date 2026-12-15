@@ -51,7 +51,7 @@ def test_meta_error_description_never_contains_the_url_secret():
     from app.services.meta_oauth import describe_error
 
     request = httpx.Request(
-        "GET", "https://graph.facebook.com/v21.0/oauth/access_token"
+        "GET", "https://graph.facebook.com/v26.0/oauth/access_token"
                "?client_id=1&client_secret=TOP-SECRET-VALUE&code=ONE-TIME-CODE",
     )
     response = httpx.Response(400, request=request,

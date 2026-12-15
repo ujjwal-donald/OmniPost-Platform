@@ -1,0 +1,14 @@
+---
+import Base from '../layouts/Base.astro';
+import PageHero from '../components/PageHero.astro';
+import { site } from '../site';
+---
+<Base title="Page not found" description="This page does not exist." noindex>
+<PageHero slot="hero" eyebrow="404" title='This street is <span class="hl">a dead end.</span>' lead="The page you were looking for isn't here. It may have moved." />
+<section class="wrap section" style="padding-bottom:110px">
+<div style="display:flex;gap:12px;flex-wrap:wrap">
+<a class="btn btn-acc btn-lg" href="/">Back to the home page</a>
+<a class="btn btn-ghost btn-lg" href={site.loginUrl}>Log in to the app</a>
+</div>
+</section>
+</Base>

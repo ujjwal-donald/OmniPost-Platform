@@ -23,6 +23,17 @@ class User(Base):
     last_login_at = Column(DateTime(timezone=True), nullable=True)
     # "Email me about approvals" (0010). In-app notifications are not affected.
     email_notifications = Column(Boolean, nullable=False, server_default="true", default=True)
+    # The person proved this address is theirs through an emailed link (0012).
+    # Never set by a link staff created: staff see that link.
+    email_verified_at = Column(DateTime(timezone=True), nullable=True)
+    # Access tokens issued before this moment are refused (0012): a password
+    # reset or "sign out everywhere" works at once, not when the token runs out.
+    sessions_valid_after = Column(DateTime(timezone=True), nullable=True)
+    # When the person ticked "I agree to the Terms and Privacy Policy" while
+    # signing up (0013), and which version of the terms that was. NULL for
+    # people who joined before 0013 or through a staff setup link.
+    terms_accepted_at = Column(DateTime(timezone=True), nullable=True)
+    terms_version = Column(String(20), nullable=True)
     # UI preference, restored on every login on any device.
     theme_preference = Column(
         pg_enum(ThemePreference, "theme_preference"), nullable=False,

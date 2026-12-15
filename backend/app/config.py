@@ -85,7 +85,10 @@ class Settings(BaseSettings):
     # --- Meta (Facebook / Instagram) ---
     META_APP_ID: str = ""
     META_APP_SECRET: str = ""
-    META_GRAPH_API_VERSION: str = "v21.0"  # config, never hardcoded in adapters
+    # Meta retires each version about two years after release (v21.0 on
+    # 2027-01-21). v26.0 was the latest on 2026-12-02; the v22-v26 changelogs
+    # change none of the login, Pages or Instagram publishing calls we make.
+    META_GRAPH_API_VERSION: str = "v26.0"  # config, never hardcoded in adapters
     META_REDIRECT_URI: str = "http://localhost:8000/api/v1/social/callback/facebook"
 
     # --- LinkedIn ---
@@ -100,6 +103,23 @@ class Settings(BaseSettings):
 
     # --- Frontend (OAuth callback redirects back here) ---
     FRONTEND_URL: str = "http://localhost:5173"
+    # --- Public website (marketing pages, legal pages). Empty = FRONTEND_URL.
+    # Meta's data-deletion status page lives there (/data-deletion).
+    WEBSITE_URL: str = ""
+    # Date of the Terms/Privacy text people agree to at sign-up; stored on the
+    # user. Change it when the legal pages change materially.
+    TERMS_VERSION: str = "2026-12-09"
+
+    # --- AI captions (docs/post_types_reports_ai_plan.md §4) ---
+    # The provider key is a secret: environment only, never the database.
+    # Empty = AI writing is unavailable on this server, whatever plans say.
+    # The model and limits are platform settings, changeable without a deploy.
+    ANTHROPIC_API_KEY: str = ""
+    AI_REQUEST_TIMEOUT_SECONDS: float = 60.0
+    # Development and browser tests only: a practice writer that returns
+    # obvious placeholder text, with no key, no network and no cost.
+    # Refused in production, like mock social accounts.
+    AI_PRACTICE_MODE: bool = False
 
     # --- Error reporting (Sentry). Empty DSN = off. ---
     SENTRY_DSN: str = ""
@@ -134,6 +154,10 @@ class Settings(BaseSettings):
     S3_ACCESS_KEY_ID: str = ""
     S3_SECRET_ACCESS_KEY: str = ""
     S3_PRESIGN_EXPIRY_SECONDS: int = 1800  # publish-time GET URLs for Meta ingestion
+    # Photo links on the app's screens stay the same for this long, so the
+    # browser can reuse photos it already downloaded. A link is valid for two
+    # windows (max 7 days, so at most 302400 here).
+    S3_DISPLAY_LINK_WINDOW_SECONDS: int = 6 * 3600
     MAX_IMAGE_SIZE_MB: int = 25
     MAX_VIDEO_SIZE_MB: int = 100
     MAX_MEDIA_PER_POST: int = 10
@@ -169,6 +193,8 @@ class Settings(BaseSettings):
             if self.EMAIL_BACKEND not in ("smtp", "off"):
                 # "console" would write password-reset links into the logs.
                 raise ValueError("EMAIL_BACKEND must be smtp or off in production.")
+            if self.AI_PRACTICE_MODE:
+                raise ValueError("AI_PRACTICE_MODE must be off in production: customers would get placeholder text.")
         if self.EMAIL_BACKEND not in ("console", "smtp", "off", "memory"):
             raise ValueError("EMAIL_BACKEND must be one of: console, smtp, off, memory.")
         if self.EMAIL_BACKEND == "smtp" and not (self.SMTP_HOST and self.EMAIL_FROM_ADDRESS):
@@ -186,9 +212,20 @@ class Settings(BaseSettings):
         return self.ENVIRONMENT == "production"
 
     @property
+    def website_url(self) -> str:
+        """The public website's address, without a trailing slash."""
+        return (self.WEBSITE_URL or self.FRONTEND_URL).rstrip("/")
+
+    @property
     def email_enabled(self) -> bool:
         """Can this server send email at all? (Plans and people can still say no.)"""
         return self.EMAIL_BACKEND != "off"
+
+    @property
+    def ai_configured(self) -> bool:
+        """Is an AI provider key set, or the practice writer on (never in
+        production)? Plans and the kill switch can still say no."""
+        return bool(self.ANTHROPIC_API_KEY.strip()) or (self.AI_PRACTICE_MODE and not self.is_production)
 
 
 @lru_cache

@@ -25,7 +25,6 @@ x-backend: &backend
   environment: &backend-env
     DATABASE_URL: postgresql+asyncpg://postgres:postgres@postgres:5432/ai_content
     REDIS_URL: redis://redis:6379/0
-    S3_ENDPOINT_URL: http://minio:9000
     FRONTEND_URL: http://localhost:${WEB_PORT:-4173}
     META_REDIRECT_URI: http://localhost:8000/api/v1/social/callback/facebook
   volumes:
@@ -63,7 +62,9 @@ services:
       timeout: 3s
       retries: 10
 
-  # Optional S3-compatible storage for real photo publishing (see docs/07_setup_guide.md §12)
+  # Optional S3-compatible storage on this machine (see docs/omnipost-docs/07_setup_guide.md §12).
+  # Storage settings come from .env. When the API and worker run in Docker too, MinIO's
+  # address there is S3_ENDPOINT_URL=http://minio:9000 (localhost would be the container itself).
   minio:
     image: minio/minio:latest
     profiles: ["s3"]

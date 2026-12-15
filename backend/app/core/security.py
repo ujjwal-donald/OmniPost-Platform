@@ -68,6 +68,8 @@ def create_access_token(subject: str, expires_delta: Optional[timedelta] = None)
         "sub": str(subject),
         "type": "access",
         "iat": now,
+        # "iat" has whole seconds only; sign-out needs to be exact.
+        "iat_ms": int(now.timestamp() * 1000),
         "exp": now + (expires_delta or timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)),
         "jti": uuid.uuid4().hex,
         "iss": settings.JWT_ISSUER,

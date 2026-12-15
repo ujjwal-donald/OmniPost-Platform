@@ -14,6 +14,7 @@ export type AdminWorkspace = Schemas["AdminWorkspace"];
 export type AdminWorkspaceDetail = Schemas["AdminWorkspaceDetail"];
 export type AdminWorkspaceList = Schemas["AdminWorkspaceList"];
 export type AdminMember = Schemas["AdminMember"];
+export type AdminInvitation = Schemas["AdminInvitation"];
 export type WorkspaceFeatures = Schemas["AdminWorkspaceFeatures"];
 export type WorkspaceFeature = Schemas["AdminWorkspaceFeature"];
 export type AdminUser = Schemas["AdminUser"];
@@ -31,6 +32,8 @@ export type UsageRow = Schemas["UsageRow"];
 export type UsageReport = Schemas["UsageReport"];
 export type AuditRow = Schemas["AuditRow"];
 export type AuditList = Schemas["AuditList"];
+export type AdminAlert = Schemas["AdminAlertRow"];
+export type AdminAlertList = Schemas["AdminAlertList"];
 
 type Query = Record<string, string | number | boolean | undefined | null>;
 

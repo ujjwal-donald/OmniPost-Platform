@@ -16,7 +16,7 @@ docs/omnipost-docs/08_admin_panel_database.md §5.
 """
 from fastapi import APIRouter, Depends
 
-from app.api.v1.admin import audit, content, overview, plans, templates, users, workspaces
+from app.api.v1.admin import alerts, audit, content, overview, plans, templates, users, workspaces
 from app.core.dependencies import require_super_admin
 
 router = APIRouter(prefix="/admin", tags=["Admin"], dependencies=[Depends(require_super_admin)])
@@ -27,3 +27,4 @@ router.include_router(plans.router)
 router.include_router(templates.router)
 router.include_router(content.router)
 router.include_router(audit.router)
+router.include_router(alerts.router)

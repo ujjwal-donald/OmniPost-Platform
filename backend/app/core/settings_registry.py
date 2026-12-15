@@ -117,6 +117,76 @@ SETTINGS: tuple[SettingDef, ...] = (
         "when the brand has not set its own delay, in hours.",
         minimum=1, maximum=720,
     ),
+    # Team invitations (0012)
+    SettingDef(
+        "invitation_expiry_hours", "integer", 168,
+        "How long an emailed team invitation works, in hours (168 = 7 days).",
+        minimum=24, maximum=720,
+    ),
+    SettingDef(
+        "max_invitations_per_workspace_per_day", "integer", 20,
+        "The most team invitations one workspace may email in 24 hours.",
+        minimum=1, maximum=500,
+    ),
+    SettingDef(
+        "max_invitations_per_address_per_day", "integer", 5,
+        "The most team invitations one address may receive in 24 hours, from all workspaces together.",
+        minimum=1, maximum=50,
+    ),
+    SettingDef(
+        "invitation_requests_per_minute_per_ip", "integer", 60,
+        "How many requests one IP address may make to team invitation pages per minute. "
+        "A whole office can share one address.",
+        minimum=10, maximum=1000,
+    ),
+    SettingDef(
+        "allow_direct_member_add", "boolean", True,
+        "Let owners add an existing login to their team at once, without an invitation. Switch this off "
+        "when invitation emails work: an invitation also proves the address and asks the person first.",
+    ),
+    # Website contact form (0013)
+    SettingDef(
+        "contact_requests_per_hour_per_ip", "integer", 5,
+        "How many messages one IP address may send through the website's contact form per hour.",
+        minimum=1, maximum=100,
+    ),
+    SettingDef(
+        "contact_inbox_email", "string", "",
+        "Where messages from the website's contact form are emailed. Empty: they are only stored.",
+    ),
+    # AI captions (services/ai)
+    SettingDef(
+        "ai_model", "string", "claude-opus-5-5",
+        "The AI model that writes captions, for example claude-opus-5-5, claude-sonnet-5-5 or claude-haiku-5-5. "
+        "Takes effect on the next request; cheaper models cost less per caption.",
+    ),
+    SettingDef(
+        "ai_requests_per_minute_per_user", "integer", 6,
+        "How many AI writing requests one person may make per minute, on top of their workspace's monthly allowance.",
+        minimum=1, maximum=60,
+    ),
+    # Nightly usage check (workers/tasks/usage.py)
+    SettingDef(
+        "usage_spike_factor", "integer", 5,
+        "Raise a usage-spike alert when a workspace creates this many times its usual daily number of posts.",
+        minimum=2, maximum=100,
+    ),
+    SettingDef(
+        "usage_spike_min_posts", "integer", 50,
+        "A usage-spike alert needs at least this many posts created in one day, so small teams are not flagged.",
+        minimum=5, maximum=100000,
+    ),
+    SettingDef(
+        "failure_alert_percent", "integer", 50,
+        "Raise a failure alert when at least this percent of a workspace's publishing jobs on a day failed.",
+        minimum=10, maximum=100,
+    ),
+    SettingDef(
+        "failure_alert_min_jobs", "integer", 5,
+        "A failure alert needs at least this many finished publishing jobs that day, so one failed post "
+        "out of two is not an alert.",
+        minimum=1, maximum=10000,
+    ),
 )
 
 SETTINGS_BY_KEY: dict[str, SettingDef] = {s.key: s for s in SETTINGS}

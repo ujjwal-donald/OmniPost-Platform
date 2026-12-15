@@ -138,7 +138,7 @@ export function CalendarPage() {
                   <li key={dayKey(day)} className={cn("flex list-none gap-3 rounded-xl bg-muted/50 p-2.5", isToday && "bg-card ring-2 ring-primary")}>
                     <span className="flex w-11 shrink-0 flex-col items-center rounded-lg bg-background/60 py-1">
                       <span className="text-[11px] text-muted-foreground">{weekdayFmt.format(day)}</span>
-                      <span className={cn("text-lg leading-tight font-semibold", isToday && "text-primary")}>{day.getDate()}</span>
+                      <span className={cn("text-lg leading-tight font-semibold", isToday && "text-accent-foreground")}>{day.getDate()}</span>
                     </span>
                     <ul className="m-0 flex min-w-0 flex-1 flex-col gap-1.5 p-0">
                       {items.map((p) => {
@@ -197,7 +197,7 @@ export function CalendarPage() {
                     />
                   )}
                   <span className="pointer-events-none relative flex items-center justify-between">
-                    <span className={cn("text-[13px] font-semibold", !inMonth && "font-medium text-muted-foreground", k === today && "text-primary")}>
+                    <span className={cn("text-[13px] font-semibold", !inMonth && "font-medium text-muted-foreground", k === today && "text-accent-foreground")}>
                       {d.getDate()}
                     </span>
                     {plannable && (
@@ -317,7 +317,7 @@ function DayPlanner({ day, onClose }: { day: Date | null; onClose: () => void })
                   <button
                     type="button"
                     onClick={() => at && navigate(`/posts/${p.id}?schedule=${encodeURIComponent(toLocalInputValue(at))}`)}
-                    className="flex min-h-14 w-full items-center gap-3 rounded-xl border bg-card px-3 py-2 text-left transition-colors hover:border-primary/60 hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                    className="lift flex min-h-14 w-full items-center gap-3 rounded-xl border bg-card px-3 py-2 text-left hover:border-primary/60 hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                   >
                     <PostThumb post={p} brand={brands.find((b) => b.id === p.brand_id)} className="size-10" />
                     <span className="min-w-0 flex-1">

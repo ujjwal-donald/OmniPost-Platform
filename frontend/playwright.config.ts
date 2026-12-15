@@ -38,6 +38,9 @@ export default defineConfig({
     baseURL: `http://localhost:${WEB_PORT}`,
     trace: "retain-on-failure",
     navigationTimeout: 60_000,
+    // Animations off, as for people who ask their device for less motion: tests
+    // never wait on a transition, and that path stays covered.
+    reducedMotion: "reduce",
     screenshot: "only-on-failure",
   },
   projects: [

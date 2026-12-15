@@ -195,6 +195,8 @@
 .staff .reading dd { margin: 0; font-family: var(--font-outlier); font-size: var(--text-3xl); line-height: 1.1; letter-spacing: -0.03em; color: var(--color-ink); font-variant-numeric: tabular-nums slashed-zero; }
 .staff .reading dd.is-bad { color: var(--color-bad); }
 .staff .reading .sub { margin: 0; font-size: var(--text-sm); color: var(--color-muted); }
+/* The line under a figure is a <dd> too (a <dl> may hold only dt/dd groups): not the figure's size. */
+.staff .reading dd.sub { font-family: inherit; line-height: inherit; letter-spacing: normal; font-variant-numeric: normal; }
 
 .staff .table-scroll { overflow-x: auto; overscroll-behavior-x: contain; }
 .staff .table { width: 100%; border-collapse: collapse; font-size: var(--text-sm); }

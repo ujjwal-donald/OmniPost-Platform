@@ -11,12 +11,13 @@ from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
 from fastapi import HTTPException, status
-from sqlalchemy import delete, func, insert, select
+from sqlalchemy import delete, func, insert, select, update
 
 from app.config import settings
 from app.core.security import hash_refresh_token
 from app.models import (
-    SetupTokenPurpose, User, UserSetupToken, Workspace, WorkspaceMember, WorkspaceRole,
+    SetupTokenPurpose, User, UserSetupToken, Workspace, WorkspaceInvitation, WorkspaceMember,
+    WorkspaceRole,
 )
 from app.services.features import enforce_limit, get_feature
 from app.services.plans import get_default_plan_id
@@ -80,12 +81,25 @@ async def add_member(db, *, workspace_id: UUID, user_id: UUID, role: WorkspaceRo
     members_before = await member_count()
 
     db.add(WorkspaceMember(workspace_id=workspace_id, user_id=user_id, role=role))
+    await void_invitations(db, workspace_id=workspace_id, user_id=user_id)
 
     if (enable_review_on_second_member and members_before == 1 and workspace.allow_self_approval
             and (await get_feature(db, workspace_id, "approval_workflow")).enabled):
         workspace.allow_self_approval = False
         return True
     return False
+
+
+async def void_invitations(db, *, workspace_id: UUID, user_id: UUID) -> None:
+    """Invitations to this person's address stop working. Called when they are
+    added in another way and when they are removed: an unused link must never
+    let someone back into a team they were taken out of."""
+    email = await db.scalar(select(User.email).where(User.id == user_id))
+    await db.execute(update(WorkspaceInvitation).where(
+        WorkspaceInvitation.workspace_id == workspace_id, WorkspaceInvitation.email == email,
+        WorkspaceInvitation.accepted_at.is_(None), WorkspaceInvitation.declined_at.is_(None),
+        WorkspaceInvitation.cancelled_at.is_(None),
+    ).values(cancelled_at=func.now()).execution_options(synchronize_session=False))
 
 
 async def issue_setup_link(db, *, user_id: UUID, purpose: SetupTokenPurpose,

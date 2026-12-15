@@ -101,6 +101,16 @@ class RegisterRequest(BaseModel):
     email: EmailStr
     password: str
     full_name: str = Field(..., max_length=NAME_MAX)
+    # The "I agree to the Terms and Privacy Policy" box. Signing up without
+    # it is refused, and the moment of agreement is stored on the user.
+    accept_terms: bool = Field(False, validate_default=True)
+
+    @field_validator("accept_terms")
+    @classmethod
+    def terms_accepted(cls, v: bool) -> bool:
+        if v is not True:
+            raise ValueError("Please agree to the Terms of Service and Privacy Policy")
+        return v
 
     @field_validator("password")
     @classmethod
@@ -337,6 +347,9 @@ class PostCreate(BaseModel):
     hashtags: list[str] = []
     cta: Optional[str] = Field(None, max_length=NAME_MAX)
     platform_targets: Optional[dict] = None
+    # AI suggestions whose text is in this save (generation_id from the AI
+    # routes): marks the post AI-assisted. Not content, not part of the hash.
+    ai_generation_ids: list[UUID] = Field(default_factory=list, max_length=20)
 
     @field_validator("hashtags")
     @classmethod
@@ -355,6 +368,7 @@ class PostUpdate(BaseModel):
     hashtags: Optional[list[str]] = None
     cta: Optional[str] = Field(None, max_length=NAME_MAX)
     platform_targets: Optional[dict] = None
+    ai_generation_ids: Optional[list[UUID]] = Field(None, max_length=20)   # see PostCreate
 
     @field_validator("caption", "hashtags", "platform_targets", mode="before")
     @classmethod
@@ -399,6 +413,8 @@ class PostResponse(BaseModel):
     # "Needed by" of the current (or latest) review round; shown while pending.
     approval_due_at: Optional[datetime] = None
     approval_due_tz: Optional[str] = None
+    # AI-written text was saved into this post at least once.
+    ai_assisted: bool = False
 
 
 class PostListResponse(BaseModel):

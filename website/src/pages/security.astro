@@ -1,0 +1,36 @@
+---
+import Base from '../layouts/Base.astro';
+import PageHero from '../components/PageHero.astro';
+import CtaBand from '../components/CtaBand.astro';
+import { site } from '../site';
+
+const points = [
+  ['Encrypted connections', 'Every page and API call uses HTTPS. Browsers are told to always use the secure address.'],
+  ['Social accounts stay locked', 'When you connect Facebook, Instagram or LinkedIn, the access keys are encrypted before they are stored and are never shown back, not even to you.'],
+  ['Passwords are never stored', 'We keep only a one-way bcrypt hash of your password.'],
+  ['Separate workspaces', "Each workspace's brands, posts and media are kept apart. One customer can never see another's data."],
+  ['Approvals that cannot be changed', 'An approved post is fingerprinted. If it changes, it needs a new approval before it can publish.'],
+  ['Safe client links', 'Approval links expire, can be revoked, and are rate-limited against guessing.'],
+  ['A record of actions', 'Important actions such as approvals and admin changes are written to an audit log.'],
+  ['Secure sign-in', 'Sessions use short-lived tokens and an HttpOnly cookie that page scripts cannot read.'],
+];
+---
+<Base title="Security" description={`How ${site.name} protects your posts, your clients and your connected social accounts.`}>
+<PageHero slot="hero" eyebrow="SECURITY" title='Built so your clients <span class="hl">can trust you.</span>' lead="Your posts, your clients' approvals and your social accounts are handled with care. Here is how." />
+
+<section class="wrap section">
+<div class="grid">
+{points.map(([t, d]) => <div class="card"><h2 class="bs t">{t}</h2><p class="mut">{d}</p></div>)}
+</div>
+<p class="mut more">Found a security problem? Please tell us at <a href={`mailto:${site.email}`}>{site.email}</a>. We read every report.</p>
+</section>
+
+<CtaBand />
+</Base>
+
+<style>
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 18px; }
+.t { margin: 0 0 8px; font-size: 28px; font-weight: 800; line-height: 1.05; }
+.grid p { margin: 0; font-size: 16px; line-height: 1.65; }
+.more { margin: 32px 0 60px; font-size: 16px; }
+</style>

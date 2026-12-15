@@ -1,0 +1,39 @@
+---
+// The city behind a section: sky glow, stars (dark) or clouds (light),
+// the moon or sun, two rows of towers and a road with traffic.
+// `short` draws a lower skyline for page headers and the closing band.
+const { short = false, road = true } = Astro.props as { short?: boolean; road?: boolean };
+const backH = short ? 170 : 330;
+const frontH = short ? 130 : 240;
+const base = road ? 46 : 0;
+const stars = [[6, 130], [19, 70], [33, 160], [48, 90], [63, 50], [82, 120], [95, 80], [27, 40], [72, 150]];
+---
+<div class="scene" aria-hidden="true">
+<span class="orb"></span>
+{stars.map(([x, y], i) => <span class="st" style={`left:${x}%;top:${y}px;animation-delay:-${i * .6}s`}></span>)}
+<span class="cloud" style="width:150px;top:150px;animation-duration:70s;animation-delay:-20s"></span>
+<span class="cloud" style="width:110px;top:240px;animation-duration:90s;animation-delay:-55s"></span>
+<span class="cloud" style="width:170px;top:90px;animation-duration:110s;animation-delay:-5s"></span>
+<div class="sky sky-back" style={`bottom:${base}px;height:${backH}px`}></div>
+<div class="sky sky-front" style={`bottom:${base}px;height:${frontH}px`}></div>
+{road && (
+<div class="road">
+<span class="car" style="top:12px;width:130px;background:linear-gradient(90deg,transparent,#FFD27A);animation-duration:5s"></span>
+<span class="car" style="top:26px;width:90px;background:linear-gradient(90deg,transparent,#7FF0E4);animation-duration:7s;animation-delay:-3s"></span>
+<span class="car" style="top:19px;width:160px;background:linear-gradient(90deg,transparent,#FFD27A);animation-duration:9s;animation-delay:-6s"></span>
+</div>
+)}
+</div>
+
+<style>
+.scene { position: absolute; inset: 0; pointer-events: none; }
+.orb { position: absolute; right: 9%; top: 80px; width: 110px; height: 110px; border-radius: 50%; background: var(--orb); box-shadow: var(--orb-glow); }
+.st { position: absolute; width: 2px; height: 2px; border-radius: 50%; background: #fff; opacity: var(--star); animation: twinkle 4s ease-in-out infinite; }
+.cloud { position: absolute; left: 0; height: 34px; border-radius: 999px; background: #fff; opacity: calc(.9 * var(--cloud)); animation: drift linear infinite; }
+.cloud::before { content: ""; position: absolute; width: 46px; height: 46px; left: 22px; top: -22px; background: #fff; border-radius: 50%; }
+.road { position: absolute; left: 0; right: 0; bottom: 0; height: 46px; background: var(--road); overflow: hidden; }
+.car { position: absolute; height: 3px; border-radius: 3px; animation: car linear infinite; }
+@keyframes twinkle { 0%, 100% { opacity: calc(.2 * var(--star)) } 50% { opacity: calc(.9 * var(--star)) } }
+@keyframes drift { from { transform: translateX(-260px) } to { transform: translateX(1900px) } }
+@media (max-width: 700px) { .orb { display: none; } }
+</style>
