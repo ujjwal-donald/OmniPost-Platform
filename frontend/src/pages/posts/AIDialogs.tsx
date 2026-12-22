@@ -14,6 +14,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
+import { SafeImage } from "@/components/SafeImage";
 import { Skeleton } from "@/components/ui/skeleton";
 import { REWRITE_LABEL, type AIUse, type RewriteStyle } from "@/lib/ai";
 import { api, ApiError, type Brand, type Schemas } from "@/lib/api";
@@ -40,28 +41,39 @@ const errorText = (e: unknown) => (e instanceof ApiError ? e.message : "The AI w
 
 // ── Shared pieces ──────────────────────────────────────────────────────
 /** How much of the month's AI allowance is used, and what is sent where. */
-export function AllowanceNote() {
+function UsageBar({ label, used, limit }: { label: string; used: number; limit: number }) {
+  const percent = Math.min(100, Math.round((used / limit) * 100));
+  return (
+    <div className="flex flex-col gap-1.5">
+      <div className="flex items-center justify-between text-xs">
+        <span>{label}</span>
+        <span className="num font-mono">{percent}%</span>
+      </div>
+      <div
+        role="progressbar"
+        aria-label={label}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={percent}
+        className="h-1.5 overflow-hidden rounded-full bg-muted"
+      >
+        <div className={cn("h-full rounded-full", percent >= 90 ? "bg-danger" : "bg-primary")} style={{ width: `${percent}%` }} />
+      </div>
+    </div>
+  );
+}
+
+export function AllowanceNote({ photos = false }: { photos?: boolean }) {
   const allowance = useAiAllowance();
   const a = allowance.data;
+  const team = a && a.limit_tokens != null && a.limit_tokens > 0;
+  const mine = a && a.my_limit_tokens != null && a.my_limit_tokens > 0;
   let usage: ReactNode = null;
-  if (a && a.limit_tokens != null && a.limit_tokens > 0) {
-    const percent = Math.min(100, Math.round((a.used_tokens / a.limit_tokens) * 100));
+  if (a && (team || mine)) {
     usage = (
-      <div className="flex flex-col gap-1.5">
-        <div className="flex items-center justify-between text-xs">
-          <span>AI use this month</span>
-          <span className="num font-mono">{percent}%</span>
-        </div>
-        <div
-          role="progressbar"
-          aria-label="AI use this month"
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={percent}
-          className="h-1.5 overflow-hidden rounded-full bg-muted"
-        >
-          <div className={cn("h-full rounded-full", percent >= 90 ? "bg-danger" : "bg-primary")} style={{ width: `${percent}%` }} />
-        </div>
+      <div className="flex flex-col gap-2.5">
+        {mine && <UsageBar label="Your AI use this month" used={a.my_used_tokens} limit={a.my_limit_tokens!} />}
+        {team && <UsageBar label={mine ? "Your workspace’s AI use this month" : "AI use this month"} used={a.used_tokens} limit={a.limit_tokens!} />}
         <span className="text-xs text-muted-foreground">Resets on {formatDate(a.resets_at)}.</span>
       </div>
     );
@@ -70,7 +82,8 @@ export function AllowanceNote() {
     <div className="flex flex-col gap-3 border-t pt-3">
       {usage}
       <p className="m-0 text-xs leading-5 text-muted-foreground">
-        Your brand profile and the text you give here are sent to our AI provider to write suggestions. Read them before you use them:
+        Your brand profile and the text {photos ? "and photos " : ""}you give here are sent to our AI provider to write suggestions.
+        {photos ? " Each photo uses about as much of the allowance as one more request." : ""} Read them before you use them:
         nothing is posted until someone approves it.
       </p>
     </div>
@@ -128,10 +141,82 @@ function OptionCard({ option, index, onUse, showExtras }: { option: AIOption; in
 }
 
 // ── Write with AI ──────────────────────────────────────────────────────
-export function AIWriteDialog({ open, brand, onClose, onUse }: { open: boolean; brand: Brand | undefined; onClose: () => void; onUse: (u: AIUse) => void }) {
+/** A photo on the post the AI writer can look at (read on the server by id). */
+export type AIPhoto = { id: string; url: string; alt: string };
+
+/** Backend services/ai/images.py AI_MAX_PHOTOS. */
+const AI_MAX_PHOTOS = 4;
+
+/** The post's photos as toggles: the ticked ones are sent with the brief. */
+function PhotoPicker({ photos, picked, onToggle }: { photos: AIPhoto[]; picked: string[]; onToggle: (id: string) => void }) {
+  const full = picked.length >= AI_MAX_PHOTOS;
+  return (
+    <fieldset className="m-0 flex flex-col gap-2 border-0 p-0">
+      <legend className="mb-2 text-sm font-medium">Write from the photos</legend>
+      <div className="flex flex-wrap gap-2">
+        {photos.map((photo, i) => {
+          const on = picked.includes(photo.id);
+          return (
+            <button
+              key={photo.id}
+              type="button"
+              aria-pressed={on}
+              aria-label={`Photo ${i + 1}${photo.alt ? `: ${photo.alt}` : ""}`}
+              disabled={!on && full}
+              onClick={() => onToggle(photo.id)}
+              className={cn(
+                "relative size-20 overflow-hidden rounded-lg border-2 transition-[border-color,opacity] duration-150 disabled:cursor-not-allowed disabled:opacity-40",
+                on ? "border-primary" : "border-transparent opacity-60 hover:opacity-100",
+              )}
+            >
+              <SafeImage src={photo.url} alt="" className="size-full object-cover" />
+              {on && (
+                <span className="absolute top-1 right-1 grid size-5 place-items-center rounded-full bg-primary text-primary-foreground">
+                  <Check className="size-3.5" aria-hidden="true" />
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+      <span className="text-xs text-muted-foreground">
+        {picked.length === 0
+          ? "No photos picked: the AI writes from your words only."
+          : `The AI looks at ${picked.length === 1 ? "this photo" : `these ${picked.length} photos`}.${photos.length > AI_MAX_PHOTOS ? ` Up to ${AI_MAX_PHOTOS} at a time.` : ""}`}
+      </span>
+    </fieldset>
+  );
+}
+
+export function AIWriteDialog({
+  open,
+  brand,
+  photos = [],
+  onClose,
+  onUse,
+}: {
+  open: boolean;
+  brand: Brand | undefined;
+  photos?: AIPhoto[];
+  onClose: () => void;
+  onUse: (u: AIUse) => void;
+}) {
   const [brief, setBrief] = useState("");
-  const ask = useAsk<{ brief: string; platforms: string[] }>(`/brands/${brand?.id}/ai/captions`);
-  const run = () => ask.mutate({ brief: brief.trim(), platforms: PLATFORMS });
+  const [picked, setPicked] = useState<string[]>([]);
+  // Each time it opens, the post's first photos are ticked.
+  const photoKey = photos.map((p) => p.id).join(",");
+  useEffect(() => {
+    if (open) setPicked(photos.slice(0, AI_MAX_PHOTOS).map((p) => p.id));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reset when it opens or the photos change
+  }, [open, photoKey]);
+  const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
+  // Sent in the post's order, whatever order they were ticked in.
+  const mediaIds = photos.filter((p) => picked.includes(p.id)).map((p) => p.id);
+
+  const ask = useAsk<{ brief: string; platforms: string[]; media_ids: string[] }>(`/brands/${brand?.id}/ai/captions`);
+  const ready = !!brief.trim() || mediaIds.length > 0;
+  const run = () => ask.mutate({ brief: brief.trim(), platforms: PLATFORMS, media_ids: mediaIds });
+  const hasPhotos = photos.length > 0;
 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
@@ -139,17 +224,22 @@ export function AIWriteDialog({ open, brand, onClose, onUse }: { open: boolean; 
         <DialogHeader>
           <DialogTitle>Write with AI</DialogTitle>
           <DialogDescription>
-            Say what the post is about. You get three options in {brand?.name ?? "the brand"}’s voice to start from.
+            {hasPhotos
+              ? `Pick the photos and add a few words if you like. You get three options in ${brand?.name ?? "the brand"}’s voice to start from.`
+              : `Say what the post is about. You get three options in ${brand?.name ?? "the brand"}’s voice to start from.`}
           </DialogDescription>
         </DialogHeader>
         <form
           className="flex flex-col gap-2"
           onSubmit={(e) => {
             e.preventDefault();
-            if (brief.trim()) run();
+            if (ready) run();
           }}
         >
-          <Label htmlFor="ai-brief">What’s the post about?</Label>
+          {hasPhotos && <PhotoPicker photos={photos} picked={picked} onToggle={toggle} />}
+          <Label htmlFor="ai-brief" className={hasPhotos ? "mt-2" : undefined}>
+            {hasPhotos ? "Anything to add? (optional)" : "What’s the post about?"}
+          </Label>
           <textarea
             id="ai-brief"
             rows={3}
@@ -160,7 +250,7 @@ export function AIWriteDialog({ open, brand, onClose, onUse }: { open: boolean; 
             className="block w-full resize-y rounded-xl border bg-card px-4 py-3 text-[15px] leading-6 outline-none focus:border-primary/60"
           />
           <span className="text-xs text-muted-foreground">Include the facts that matter (dates, prices, places). The AI won’t invent them.</span>
-          <Button type="submit" className="mt-1 self-start" disabled={!brief.trim() || ask.isPending || !brand} loading={ask.isPending}>
+          <Button type="submit" className="mt-1 self-start" disabled={!ready || ask.isPending || !brand} loading={ask.isPending}>
             <Sparkles aria-hidden="true" /> {ask.data ? "Write three more" : "Write three options"}
           </Button>
         </form>
@@ -181,7 +271,7 @@ export function AIWriteDialog({ open, brand, onClose, onUse }: { open: boolean; 
             ))}
           </ol>
         ) : null}
-        <AllowanceNote />
+        <AllowanceNote photos={mediaIds.length > 0} />
       </DialogContent>
     </Dialog>
   );

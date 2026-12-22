@@ -17,9 +17,9 @@ from app.core.rate_limit import public_link_rate_limit, record_invalid_token
 from app.db.session import get_db
 from app.models import (
     ApprovalAction, ApprovalCertificate, ApprovalLinkDecision, ApprovalLog, AuditAction, NotificationType,
-    PostStatus, SocialPlatform,
+    PostStatus,
 )
-from app.core.security import resolve_platform_content
+from app.core.security import resolve_platform_format
 from app.schemas.approvals import (
     PublicDecideRequest, PublicMedia, PublicPlatformPreview, PublicReceipt, PublicTokenRequest,
     PublicViewResponse,
@@ -28,7 +28,7 @@ from app.services import approvals as reviewers
 from app.services import certificates
 from app.services.approval_links import LinkProblem, check_usable, resolve_public_link, utcnow
 from app.services.audit import record_audit_event
-from app.services.publishing.factory import get_adapter
+from app.services.publishing.factory import get_adapter, published_text
 from app.services.storage import brand_logo_url, display_key, get_storage
 
 logger = logging.getLogger(__name__)
@@ -102,9 +102,10 @@ async def view(req: PublicTokenRequest, request: Request, response: Response, db
         body.media = [PublicMedia(url=storage.display_url(display_key(m)), media_type=m.media_type.value,
                                   alt_text=m.alt_text) for m in post.media]
         for platform in await _platforms(db, post, workspace.id):
-            caption, hashtags, cta = resolve_platform_content(post, platform)
-            text = get_adapter(SocialPlatform(platform)).render_text(caption, hashtags, cta)
-            body.platforms.append(PublicPlatformPreview(platform=platform, text=text, character_count=len(text)))
+            text = published_text(post, platform)
+            body.platforms.append(PublicPlatformPreview(
+                platform=platform, format=resolve_platform_format(post, platform),
+                text=text, character_count=get_adapter(platform).text_length(text)))
     return body
 
 

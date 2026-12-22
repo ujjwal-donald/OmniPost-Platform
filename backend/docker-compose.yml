@@ -3,7 +3,8 @@
 # Whole project, one command (only Docker needed) — from this backend folder:
 #     docker compose up -d --build
 #     → builds the images, updates the database and adds demo data, then starts the
-#       API, worker, scheduler and web app.  Web app: http://localhost:4173
+#       API, worker, scheduler, web app and landing website.
+#       Web app: http://localhost:4173   Website: http://localhost:4321
 # Or double-click start-docker.cmd in the repository root (Windows), or run
 # scripts/docker-up.ps1 / scripts/docker-up.sh — they also create backend/.env.
 # After the first start, the play / stop button on "omnipost" in Docker Desktop
@@ -27,6 +28,8 @@ x-backend: &backend
     REDIS_URL: redis://redis:6379/0
     FRONTEND_URL: http://localhost:${WEB_PORT:-4173}
     META_REDIRECT_URI: http://localhost:8000/api/v1/social/callback/facebook
+    LINKEDIN_REDIRECT_URI: http://localhost:8000/api/v1/social/callback/linkedin
+    X_REDIRECT_URI: http://127.0.0.1:8000/api/v1/social/callback/x
   volumes:
     - uploads:/code/uploads
 
@@ -137,6 +140,24 @@ services:
       - "${WEB_PORT:-4173}:80"
     depends_on:
       - api
+
+  # The public landing website (static pages served by nginx): http://localhost:4321
+  # Its links and contact form point at the web app above (WEB_PORT).
+  # Rebuild after website changes: docker compose up -d --build website
+  website:
+    build:
+      context: ../website
+      args:
+        SITE_URL: http://localhost:${WEBSITE_PORT:-4321}
+        PUBLIC_APP_URL: http://localhost:${WEB_PORT:-4173}
+        PUBLIC_API_URL: http://localhost:${WEB_PORT:-4173}/api/v1
+    environment:
+      # The contact form may call the API there (Content-Security-Policy).
+      API_ORIGIN: http://localhost:${WEB_PORT:-4173}
+    ports:
+      - "${WEBSITE_PORT:-4321}:80"
+    depends_on:
+      - web
 
 volumes:
   pgdata:

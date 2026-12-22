@@ -4,9 +4,10 @@ export const PLATFORM_NAME: Record<string, string> = {
   facebook: "Facebook",
   instagram: "Instagram",
   linkedin: "LinkedIn",
+  x: "X",
 };
 
-export const PLATFORMS = ["facebook", "instagram", "linkedin"] as const;
+export const PLATFORMS = ["facebook", "instagram", "linkedin", "x"] as const;
 export type Platform = (typeof PLATFORMS)[number];
 
 export function platformName(p: string): string {
@@ -16,6 +17,27 @@ export function platformName(p: string): string {
 type Tone = "neutral" | "info" | "success" | "warning" | "danger";
 
 /** Post status → plain-language label + colour tone. */
+/** How a post appears on Instagram. The API leaves "feed", the default, out. */
+export type PostFormat = "feed" | "reel" | "story";
+
+/** "Instagram", "Instagram Reel", "Instagram Story". */
+export function channelName(platform: string, format?: string | null): string {
+  return platformName(platform) + (format === "reel" ? " Reel" : format === "story" ? " Story" : "");
+}
+
+/** Seconds as "0:12" or "15:00". */
+export function formatDuration(seconds: number): string {
+  const s = Math.round(seconds);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+
+/** "3 photos", "1 video", "2 photos and 1 video". */
+export function mediaCountLabel(media: { media_type: string }[]): string {
+  const videos = media.filter((m) => m.media_type === "video").length;
+  const count = (n: number, word: string) => (n ? `${n} ${word}${n === 1 ? "" : "s"}` : "");
+  return [count(media.length - videos, "photo"), count(videos, "video")].filter(Boolean).join(" and ");
+}
+
 export const POST_STATUS: Record<string, { label: string; tone: Tone }> = {
   draft: { label: "Draft", tone: "neutral" },
   pending_approval: { label: "Waiting for approval", tone: "warning" },
@@ -105,7 +127,10 @@ export function viewerTimeZone(): string {
 
 /** Human label for the viewer's zone ("Asia/Calcutta" is the old IANA name some browsers still report). */
 export function timeZoneLabel(): string {
-  const tz = viewerTimeZone();
+  return timeZoneName(viewerTimeZone());
+}
+
+export function timeZoneName(tz: string): string {
   if (tz === "Asia/Kolkata" || tz === "Asia/Calcutta") return "India time (IST)";
   return tz.replace(/_/g, " ");
 }

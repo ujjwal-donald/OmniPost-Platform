@@ -19,6 +19,7 @@ const CalendarPage = lazy(() => import("@/pages/CalendarPage").then((m) => ({ de
 const TemplatesPage = lazy(() => import("@/pages/TemplatesPage").then((m) => ({ default: m.TemplatesPage })));
 const AccountsPage = lazy(() => import("@/pages/AccountsPage").then((m) => ({ default: m.AccountsPage })));
 const BrandsPage = lazy(() => import("@/pages/BrandsPage").then((m) => ({ default: m.BrandsPage })));
+const ReportsPage = lazy(() => import("@/pages/ReportsPage").then((m) => ({ default: m.ReportsPage })));
 const SettingsPage = lazy(() => import("@/pages/SettingsPage").then((m) => ({ default: m.SettingsPage })));
 const SetPasswordPage = lazy(() => import("@/pages/auth/SetPasswordPage").then((m) => ({ default: m.SetPasswordPage })));
 const JoinPage = lazy(() => import("@/pages/JoinPage").then((m) => ({ default: m.JoinPage })));
@@ -150,6 +151,7 @@ export default function App() {
         {/* Facebook's OAuth callback redirects to FRONTEND_URL/social-accounts */}
         <Route path="social-accounts" element={page(<AccountsPage />)} />
         <Route path="brands" element={page(<BrandsPage />)} />
+        <Route path="reports" element={page(<ReportsPage />)} />
         <Route path="settings" element={page(<SettingsPage />)} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />

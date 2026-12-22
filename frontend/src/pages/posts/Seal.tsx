@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { ApiError } from "@/lib/api";
 import { useCertificate, verifyUrl, type Certificate } from "@/lib/approvals";
-import { PLATFORM_NAME, ROLE_LABEL } from "@/lib/format";
+import { channelName, PLATFORM_NAME, ROLE_LABEL } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { PRODUCT_INITIAL, PRODUCT_NAME } from "@/lib/product";
 
@@ -123,7 +123,8 @@ type Approval = {
   submitted_by?: string | null;
   submitted_at?: string | null;
   due_at?: string | null;
-  approver?: { name: string; kind: string; role: string | null };
+  // self_approved: the author approved their own post (missing on older certificates).
+  approver?: { name: string; kind: string; role: string | null; self_approved?: boolean };
   assigned_name?: string | null;
   acted_by_assignee?: boolean | null;
   link?: { recipient_name: string; sent_by: string; sent_at: string; first_viewed_at: string | null; decided_at: string | null } | null;
@@ -133,7 +134,7 @@ type Approval = {
   ai?: { models: string[]; generated_by: string[] } | null;
 };
 
-type Content = { title?: string | null; caption?: string; hashtags?: string[]; cta?: string | null; platforms?: { platform: string; text: string }[] };
+type Content = { title?: string | null; caption?: string; hashtags?: string[]; cta?: string | null; platforms?: { platform: string; format?: string; text: string }[] };
 
 function CertificateBody({ cert, onCopy }: { cert: CertificateView; onCopy: () => void }) {
   const a = cert.approval as Approval;
@@ -153,6 +154,7 @@ function CertificateBody({ cert, onCopy }: { cert: CertificateView; onCopy: () =
   ];
   if (a.due_at) rows.push(["Needed by", `${fmt(a.due_at)}${onTime === null ? "" : onTime ? " · approved in time" : " · approved after the deadline"}`]);
   rows.push(["Approved by", approverText]);
+  if (approver?.self_approved) rows.push(["Review", `Self-approved by the ${approver.role === "owner" ? "owner" : "author"}: no second person checked it`]);
   if (a.acted_by_assignee === false && a.assigned_name) rows.push(["On behalf of", a.assigned_name]);
   rows.push(["Approved on", fmt(cert.approved_at)]);
   const took = duration(a.submitted_at, cert.approved_at);
@@ -232,8 +234,8 @@ function CertificateBody({ cert, onCopy }: { cert: CertificateView; onCopy: () =
           <div className="mt-2 grid gap-2 sm:grid-cols-2">
             {c.platforms!.map((p) => (
               <div key={p.platform} className="rounded-lg border border-[#e5e2da] bg-white px-3 py-2 [break-inside:avoid]">
-                <p className="m-0 text-xs font-medium text-[#3730a3]">{PLATFORM_NAME[p.platform] ?? p.platform}</p>
-                <p className="m-0 mt-1 line-clamp-6 text-xs leading-5 whitespace-pre-line text-[#141a29] print:line-clamp-none">{p.text}</p>
+                <p className="m-0 text-xs font-medium text-[#3730a3]">{channelName(p.platform, p.format)}</p>
+                <p className="m-0 mt-1 line-clamp-6 text-xs leading-5 whitespace-pre-line text-[#141a29] print:line-clamp-none">{p.format === "story" ? "Only the photo or video: Stories have no caption." : p.text}</p>
               </div>
             ))}
           </div>

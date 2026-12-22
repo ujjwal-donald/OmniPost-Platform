@@ -216,6 +216,27 @@ export interface paths {
         patch: operations["update_workspace_api_v1_workspaces__workspace_id__patch"];
         trace?: never;
     };
+    "/api/v1/workspaces/{workspace_id}/logo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload Workspace Logo
+         * @description The agency's logo for client reports. Same checks as post photos.
+         */
+        post: operations["upload_workspace_logo_api_v1_workspaces__workspace_id__logo_post"];
+        /** Remove Workspace Logo */
+        delete: operations["remove_workspace_logo_api_v1_workspaces__workspace_id__logo_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workspaces/{workspace_id}/usage": {
         parameters: {
             query?: never;
@@ -463,6 +484,23 @@ export interface paths {
          *     previous logo file.
          */
         post: operations["upload_brand_logo_api_v1_brands__brand_id__logo_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/brands/{brand_id}/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Brand Report */
+        get: operations["brand_report_api_v1_brands__brand_id__report_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1169,6 +1207,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workspaces/{workspace_id}/ai/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ai People
+         * @description Each team member's AI writing this month and their own limit, for the
+         *     owner and managers. Numbers only: what people asked and got is never stored.
+         */
+        get: operations["ai_people_api_v1_workspaces__workspace_id__ai_people_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/members/{member_user_id}/ai-limit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Ai Limit
+         * @description Set how many AI tokens one person may use per month (null = no limit of
+         *     their own, 0 = no AI writing). The owner sets anyone's; managers set
+         *     members' only, as with roles.
+         */
+        put: operations["set_ai_limit_api_v1_workspaces__workspace_id__members__member_user_id__ai_limit_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/brands/{brand_id}/ai/captions": {
         parameters: {
             query?: never;
@@ -1180,7 +1261,8 @@ export interface paths {
         put?: never;
         /**
          * Write Captions
-         * @description Three post options (caption, hashtags, call to action) from a short brief.
+         * @description Three post options (caption, hashtags, call to action) from a short
+         *     brief, the post's photos (`media_ids`, read on the server), or both.
          */
         post: operations["write_captions_api_v1_brands__brand_id__ai_captions_post"];
         delete?: never;
@@ -1301,6 +1383,80 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/social/workspaces/{workspace_id}/connect/linkedin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start Linkedin Connect */
+        post: operations["start_linkedin_connect_api_v1_social_workspaces__workspace_id__connect_linkedin_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/social/callback/linkedin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Linkedin Callback
+         * @description PUBLIC endpoint — LinkedIn redirects the browser here.
+         */
+        get: operations["linkedin_callback_api_v1_social_callback_linkedin_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/social/workspaces/{workspace_id}/connect/x": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start X Connect */
+        post: operations["start_x_connect_api_v1_social_workspaces__workspace_id__connect_x_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/social/callback/x": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * X Callback
+         * @description PUBLIC endpoint — X redirects the browser here.
+         */
+        get: operations["x_callback_api_v1_social_callback_x_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/social/workspaces/{workspace_id}/connect/mock": {
         parameters: {
             query?: never;
@@ -1372,9 +1528,9 @@ export interface paths {
         /**
          * Reorder Media
          * @description Set carousel order. The list must contain exactly the post's media
-         *     IDs — no additions, omissions or foreign IDs. Order is not part of the
-         *     content hash (media IDs are hashed as a set), so reordering does not
-         *     invalidate an approval.
+         *     IDs — no additions, omissions or foreign IDs. The order (and so the
+         *     cover) is part of what was approved: changing it sends an approved post
+         *     back to draft, like any other edit.
          */
         patch: operations["reorder_media_api_v1_media_reorder_patch"];
         trace?: never;
@@ -2187,6 +2343,10 @@ export interface components {
             used_tokens: number;
             /** Limit Tokens */
             limit_tokens?: number | null;
+            /** My Used Tokens */
+            my_used_tokens: number;
+            /** My Limit Tokens */
+            my_limit_tokens?: number | null;
             /**
              * Resets At
              * Format: date-time
@@ -2216,6 +2376,52 @@ export interface components {
              * @default []
              */
             problems: string[];
+        };
+        /** AIPeopleUsage */
+        AIPeopleUsage: {
+            /** Workspace Used Tokens */
+            workspace_used_tokens: number;
+            /** Workspace Limit Tokens */
+            workspace_limit_tokens?: number | null;
+            /**
+             * Resets At
+             * Format: date-time
+             */
+            resets_at: string;
+            /** People */
+            people: components["schemas"]["AIPersonUsage"][];
+        };
+        /**
+         * AIPersonUsage
+         * @description One team member's AI writing this month. Counts only, never text.
+         */
+        AIPersonUsage: {
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+            /** Full Name */
+            full_name: string;
+            /** Email */
+            email: string;
+            /** Role */
+            role: string;
+            /** Completed */
+            completed: number;
+            /** Refused */
+            refused: number;
+            /** Failed */
+            failed: number;
+            /** Tokens Used */
+            tokens_used: number;
+            /** Limit Tokens */
+            limit_tokens?: number | null;
+        };
+        /** AIPersonalLimit */
+        AIPersonalLimit: {
+            /** Tokens Per Month */
+            tokens_per_month: number | null;
         };
         /** AIResponse */
         AIResponse: {
@@ -2270,8 +2476,13 @@ export interface components {
         AIWriteRequest: {
             /** Platforms */
             platforms?: string[];
-            /** Brief */
+            /**
+             * Brief
+             * @default
+             */
             brief: string;
+            /** Media Ids */
+            media_ids?: string[];
         };
         /** AccessTokenResponse */
         AccessTokenResponse: {
@@ -2455,6 +2666,13 @@ export interface components {
              * Format: date-time
              */
             joined_at: string;
+            /**
+             * Ai Tokens This Month
+             * @default 0
+             */
+            ai_tokens_this_month: number;
+            /** Ai Limit Tokens */
+            ai_limit_tokens?: number | null;
         };
         /** AdminMemberAdd */
         AdminMemberAdd: {
@@ -3241,6 +3459,11 @@ export interface components {
             /** Alt Text */
             alt_text?: string | null;
         };
+        /** Body_upload_workspace_logo_api_v1_workspaces__workspace_id__logo_post */
+        Body_upload_workspace_logo_api_v1_workspaces__workspace_id__logo_post: {
+            /** File */
+            file: string;
+        };
         /** BrandContactCreate */
         BrandContactCreate: {
             /** Name */
@@ -3922,6 +4145,53 @@ export interface components {
              */
             account_type: string | null;
         };
+        /** MonthlyReportResponse */
+        MonthlyReportResponse: {
+            /**
+             * Brand Id
+             * Format: uuid
+             */
+            brand_id: string;
+            /** Brand Name */
+            brand_name: string;
+            /** Brand Logo Url */
+            brand_logo_url?: string | null;
+            /** Agency Name */
+            agency_name: string;
+            /** Agency Logo Url */
+            agency_logo_url?: string | null;
+            /** Month */
+            month: string;
+            /** Timezone */
+            timezone: string;
+            /**
+             * Starts At
+             * Format: date-time
+             */
+            starts_at: string;
+            /**
+             * Ends At
+             * Format: date-time
+             */
+            ends_at: string;
+            /**
+             * Generated At
+             * Format: date-time
+             */
+            generated_at: string;
+            /** Month Finished */
+            month_finished: boolean;
+            /** Posts Published */
+            posts_published: number;
+            /** Previous Posts Published */
+            previous_posts_published: number;
+            /** Channels */
+            channels: components["schemas"]["ReportChannelCount"][];
+            approvals: components["schemas"]["ReportApprovals"];
+            publishing: components["schemas"]["ReportPublishing"];
+            /** Posts */
+            posts: components["schemas"]["ReportPost"][];
+        };
         /** NewLinkResponse */
         NewLinkResponse: {
             /**
@@ -4062,6 +4332,12 @@ export interface components {
             sort_order: number;
             /** Alt Text */
             alt_text?: string | null;
+            /** Width */
+            width?: number | null;
+            /** Height */
+            height?: number | null;
+            /** Duration Seconds */
+            duration_seconds?: number | null;
         };
         /** PostResponse */
         PostResponse: {
@@ -4180,6 +4456,11 @@ export interface components {
             approved_by: string;
             /** Approver Kind */
             approver_kind: string;
+            /**
+             * Self Approved
+             * @default false
+             */
+            self_approved: boolean;
             /** Fingerprint */
             fingerprint: string;
             /**
@@ -4217,6 +4498,11 @@ export interface components {
         PublicPlatformPreview: {
             /** Platform */
             platform: string;
+            /**
+             * Format
+             * @default feed
+             */
+            format: string;
             /** Text */
             text: string;
             /** Character Count */
@@ -4370,6 +4656,76 @@ export interface components {
              */
             created_at: string;
         };
+        /** ReportApprovals */
+        ReportApprovals: {
+            /** Approved */
+            approved: number;
+            /** Approved By Client */
+            approved_by_client: number;
+            /** Changes Requested */
+            changes_requested: number;
+            /** Median Approval Minutes */
+            median_approval_minutes?: number | null;
+            /** With Deadline */
+            with_deadline: number;
+            /** On Time */
+            on_time: number;
+            /** On Time Percent */
+            on_time_percent?: number | null;
+        };
+        /** ReportChannelCount */
+        ReportChannelCount: {
+            /** Platform */
+            platform: string;
+            /** Posts */
+            posts: number;
+        };
+        /** ReportPlacement */
+        ReportPlacement: {
+            /** Platform */
+            platform: string;
+            /** Account Name */
+            account_name?: string | null;
+            /** Url */
+            url?: string | null;
+            /**
+             * Published At
+             * Format: date-time
+             */
+            published_at: string;
+        };
+        /** ReportPost */
+        ReportPost: {
+            /**
+             * Post Id
+             * Format: uuid
+             */
+            post_id: string;
+            /** Title */
+            title?: string | null;
+            /** Caption */
+            caption: string;
+            /** Image Url */
+            image_url?: string | null;
+            /**
+             * Published At
+             * Format: date-time
+             */
+            published_at: string;
+            /** Channels */
+            channels: components["schemas"]["ReportPlacement"][];
+        };
+        /** ReportPublishing */
+        ReportPublishing: {
+            /** Sent */
+            sent: number;
+            /** Failed */
+            failed: number;
+            /** Needs Review */
+            needs_review: number;
+            /** Success Percent */
+            success_percent?: number | null;
+        };
         /**
          * RetryRequest
          * @description Retry a failed (or partly published) post.
@@ -4503,7 +4859,7 @@ export interface components {
          * SocialPlatform
          * @enum {string}
          */
-        SocialPlatform: "facebook" | "instagram" | "linkedin";
+        SocialPlatform: "facebook" | "instagram" | "linkedin" | "x";
         /** StopRequest */
         StopRequest: {
             /** Token */
@@ -4846,6 +5202,13 @@ export interface components {
              */
             email_client_reminders: boolean;
             /**
+             * Ai Writing Enabled
+             * @default true
+             */
+            ai_writing_enabled: boolean;
+            /** Logo Url */
+            logo_url?: string | null;
+            /**
              * Created At
              * Format: date-time
              */
@@ -4875,6 +5238,8 @@ export interface components {
             certificate_verification_enabled?: boolean | null;
             /** Email Client Reminders */
             email_client_reminders?: boolean | null;
+            /** Ai Writing Enabled */
+            ai_writing_enabled?: boolean | null;
         };
     };
     responses: never;
@@ -5248,6 +5613,72 @@ export interface operations {
                 "application/json": components["schemas"]["WorkspaceUpdate"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upload_workspace_logo_api_v1_workspaces__workspace_id__logo_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_upload_workspace_logo_api_v1_workspaces__workspace_id__logo_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_workspace_logo_api_v1_workspaces__workspace_id__logo_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {
@@ -5846,6 +6277,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BrandLogoResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    brand_report_api_v1_brands__brand_id__report_get: {
+        parameters: {
+            query: {
+                /** @description YYYY-MM */
+                month: string;
+                /** @description IANA time zone that decides where the month starts */
+                tz?: string;
+            };
+            header?: never;
+            path: {
+                brand_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MonthlyReportResponse"];
                 };
             };
             /** @description Validation Error */
@@ -7312,6 +7779,73 @@ export interface operations {
             };
         };
     };
+    ai_people_api_v1_workspaces__workspace_id__ai_people_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIPeopleUsage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_ai_limit_api_v1_workspaces__workspace_id__members__member_user_id__ai_limit_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+                member_user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AIPersonalLimit"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     write_captions_api_v1_brands__brand_id__ai_captions_post: {
         parameters: {
             query?: never;
@@ -7515,6 +8049,134 @@ export interface operations {
         };
     };
     facebook_callback_api_v1_social_callback_facebook_get: {
+        parameters: {
+            query: {
+                state: string;
+                code?: string | null;
+                error?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_linkedin_connect_api_v1_social_workspaces__workspace_id__connect_linkedin_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectStartResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    linkedin_callback_api_v1_social_callback_linkedin_get: {
+        parameters: {
+            query: {
+                state: string;
+                code?: string | null;
+                error?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_x_connect_api_v1_social_workspaces__workspace_id__connect_x_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectStartResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    x_callback_api_v1_social_callback_x_get: {
         parameters: {
             query: {
                 state: string;

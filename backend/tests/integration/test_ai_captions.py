@@ -35,9 +35,9 @@ class FakeAI:
         ]
         self.hashtags = ["Coffee", "#Pune", "Coffee"]
 
-    async def generate(self, *, model, system, prompt, output, max_tokens, effort):
+    async def generate(self, *, model, system, prompt, output, max_tokens, effort, images=()):
         self.calls.append(dict(model=model, system=system, prompt=prompt, output=output,
-                               max_tokens=max_tokens, effort=effort))
+                               max_tokens=max_tokens, effort=effort, images=list(images)))
         if self.error:
             raise self.error
         result = AIResult(outcome=self.outcome, data=None, model=model,
@@ -102,7 +102,7 @@ def test_write_gives_three_checked_options_and_counts_the_tokens(api, db_exec, a
     r = write(api, owner, brand_id)
     assert r.status_code == 200, r.text
     body = r.json()
-    assert body["model"] == "claude-opus-5-5" and len(body["options"]) == 3
+    assert body["model"] == "claude-sonnet-5-5" and len(body["options"]) == 3
     first, cheap, long = body["options"]
     assert first["hashtags"] == ["MonsoonMenu", "AuraCoffee"]       # "#" stripped, "Pune Cafes" dropped
     assert first["problems"] == [] and first["cta"] == "Reserve a table"
@@ -172,6 +172,110 @@ def test_words_to_avoid_set_when_the_brand_is_created_reach_the_prompt(api, db_e
     body = write(api, owner, r.json()["id"]).json()
     assert body["options"][1]["problems"] == ["Uses “cheapest”, which this brand avoids."]
     assert "Never use these words or phrases: cheapest, best in town" in ai.calls[0]["system"]
+
+
+# ── Writing from the post's photos ─────────────────────────────────────
+def photo_on_a_post(api, actor, brand_id, size=(3000, 2000)) -> str:
+    from .test_media_display_copy import jpeg
+
+    post = api.post(f"{API}/brands/{brand_id}/posts", headers=actor.headers, json={"caption": "Draft"}).json()
+    r = api.post(f"{API}/media/upload", data={"post_id": post["id"]}, files={"file": ("p.jpg", jpeg(size))},
+                 headers=actor.headers)
+    assert r.status_code == 201, r.text
+    return r.json()["id"]
+
+
+def write_from(api, actor, brand_id, media_ids, brief=""):
+    return api.post(f"{API}/brands/{brand_id}/ai/captions", headers=actor.headers,
+                    json={"brief": brief, "media_ids": media_ids, "platforms": ["instagram"]})
+
+
+def test_photos_alone_are_enough_and_are_sent_small(api, db_exec, ai):
+    owner, brand_id = team(api, db_exec)
+    photo = photo_on_a_post(api, owner, brand_id)
+    r = write_from(api, owner, brand_id, [photo])
+    assert r.status_code == 200, r.text
+    assert len(r.json()["options"]) == 3
+
+    (call,) = ai.calls
+    (sent,) = call["images"]
+    assert (sent.width, sent.height, sent.media_type) == (1280, 854, "image/jpeg")   # from the 1600px screen copy
+    assert "photo above is" in call["prompt"] and "<brief>" not in call["prompt"]
+    assert "Never name a person" in call["prompt"]
+    meta = db_exec("SELECT metadata FROM usage_logs WHERE workspace_id = :ws AND operation = 'ai_generation'",
+                   ws=owner.workspace_id).scalar_one()
+    assert meta["photos"] == 1
+
+
+def test_photos_and_a_brief_go_together(api, db_exec, ai):
+    owner, brand_id = team(api, db_exec)
+    photos = [photo_on_a_post(api, owner, brand_id), photo_on_a_post(api, owner, brand_id, (800, 600))]
+    assert write_from(api, owner, brand_id, photos, brief="New stock, 20% off till Sunday").status_code == 200
+    call = ai.calls[0]
+    assert [(i.width, i.height) for i in call["images"]] == [(1280, 854), (800, 600)]   # in the order asked
+    assert "2 photos above are" in call["prompt"]
+    assert "<brief>\nNew stock, 20% off till Sunday\n</brief>" in call["prompt"]
+
+
+def test_each_photo_is_held_back_from_the_allowance_before_the_call(api, db_exec, ai):
+    owner, brand_id = team(api, db_exec, plan="pro")
+    photos = [photo_on_a_post(api, owner, brand_id) for _ in range(3)]
+    # Room for a text request (about 4,500 tokens held), not for one with three photos (+ about 4,300).
+    set_override(db_exec, owner, "max_ai_tokens_per_month", limit=7_000)
+    assert_blocked(write_from(api, owner, brand_id, photos), "limit_reached", "max_ai_tokens_per_month")
+    assert ai.calls == []
+    assert write(api, owner, brand_id).status_code == 200
+
+
+def test_another_brands_or_workspaces_photo_is_404_and_costs_nothing(api, db_exec, ai):
+    owner, brand_id = team(api, db_exec)
+    other_brand = new_brand(api, owner, "Aura Tea").json()["id"]
+    same_workspace = photo_on_a_post(api, owner, other_brand)
+    stranger, stranger_brand = team(api, db_exec)
+    theirs = photo_on_a_post(api, stranger, stranger_brand)
+    for bad in (same_workspace, theirs, "00000000-0000-0000-0000-000000000000"):
+        r = write_from(api, owner, brand_id, [bad])
+        assert r.status_code == 404 and "isn't on a post of this brand" in r.json()["detail"]
+    # Mixed with a good one: still refused as a whole.
+    mine = photo_on_a_post(api, owner, brand_id)
+    assert write_from(api, owner, brand_id, [mine, theirs]).status_code == 404
+    # And a stranger can't use their own photo on our brand.
+    assert write_from(api, stranger, brand_id, [theirs]).status_code == 404
+    assert ai.calls == [] and generations(db_exec, owner) == []
+
+
+def test_videos_are_not_read(api, db_exec, ai):
+    owner, brand_id = team(api, db_exec)
+    photo = photo_on_a_post(api, owner, brand_id)
+    post_id = db_exec("SELECT post_id FROM post_media WHERE id = :id", id=photo).scalar_one()
+    video = db_exec("INSERT INTO post_media (id, post_id, storage_key, media_type, sort_order, metadata) "
+                    "VALUES (gen_random_uuid(), :p, 'media/clip.mp4', 'video', 1, '{}') RETURNING id",
+                    p=post_id).scalar_one()
+    r = write_from(api, owner, brand_id, [photo, str(video)])
+    assert r.status_code == 400 and "photos only" in r.json()["detail"]
+    assert ai.calls == []
+
+
+def test_a_missing_file_is_said_plainly_and_costs_nothing(api, db_exec, ai):
+    import os
+
+    from app.services.storage import LOCAL_UPLOAD_DIR
+
+    owner, brand_id = team(api, db_exec)
+    photo = photo_on_a_post(api, owner, brand_id, (800, 600))     # small: no screen copy
+    key = db_exec("SELECT storage_key FROM post_media WHERE id = :id", id=photo).scalar_one()
+    os.remove(os.path.join(LOCAL_UPLOAD_DIR, key))
+    r = write_from(api, owner, brand_id, [photo])
+    assert r.status_code == 422 and "couldn't be read" in r.json()["detail"]
+    assert ai.calls == [] and generations(db_exec, owner) == []
+
+
+def test_nothing_to_write_from_or_too_many_photos_is_refused(api, db_exec, ai):
+    owner, brand_id = team(api, db_exec)
+    assert write_from(api, owner, brand_id, []).status_code == 422
+    five = ["00000000-0000-0000-0000-00000000000%d" % i for i in range(5)]
+    assert write_from(api, owner, brand_id, five).status_code == 422
+    assert ai.calls == []
 
 
 # ── Who may use it ─────────────────────────────────────────────────────
@@ -286,7 +390,7 @@ def test_saving_ai_text_marks_the_post_and_its_certificate(api, db_exec, ai):
     assert api.post(f"{API}/posts/{post['id']}/submit", headers=owner.headers).status_code == 200
     assert api.post(f"{API}/posts/{post['id']}/approve", headers=owner.headers).status_code == 200
     cert = api.get(f"{API}/posts/{post['id']}/certificate", headers=owner.headers).json()
-    assert cert["approval"]["ai"] == {"models": ["claude-opus-5-5"], "generated_by": ["Priya Sharma"]}
+    assert cert["approval"]["ai"] == {"models": ["claude-sonnet-5-5"], "generated_by": ["Priya Sharma"]}
     public = api.get(f"{API}/public/certificates/{cert['id']}").json()
     assert public["ai_assisted"] is True and "models" not in public
 
@@ -393,3 +497,136 @@ def test_the_staff_database_role_can_only_read_ai_use(db_exec):
     for right, allowed in (("SELECT", True), ("INSERT", False), ("UPDATE", False), ("DELETE", False)):
         assert db_exec("SELECT has_table_privilege('omnipost_admin', 'ai_generations', :r)",
                        r=right).scalar() is allowed
+
+
+# ── A limit per person ─────────────────────────────────────────────────
+def with_member(api, owner, name="Rahul Verma", role="member"):
+    from .test_plan_features import add_member
+
+    person = register(api, name)
+    r = add_member(api, owner, person, role=role)
+    assert r.status_code == 200, r.text
+    person.workspace_id = owner.workspace_id
+    return person
+
+
+def set_limit(api, actor, ws, user_id, tokens):
+    return api.put(f"{API}/workspaces/{ws}/members/{user_id}/ai-limit", headers=actor.headers,
+                   json={"tokens_per_month": tokens})
+
+
+def people(api, actor):
+    r = api.get(f"{API}/workspaces/{actor.workspace_id}/ai/people", headers=actor.headers)
+    assert r.status_code == 200, r.text
+    return {p["email"]: p for p in r.json()["people"]}
+
+
+def test_a_person_stops_at_their_own_limit_and_the_team_carries_on(api, db_exec, ai):
+    owner, brand_id = team(api, db_exec)
+    rahul = with_member(api, owner)
+    r = set_limit(api, owner, owner.workspace_id, rahul.user_id, 10_000)
+    assert r.status_code == 200 and "10,000" in r.json()["message"]
+
+    assert write(api, rahul, brand_id).status_code == 200        # 500 tokens used
+    ai.tokens = (5_000, 4_000)
+    assert write(api, rahul, brand_id).status_code == 200        # 9,500 used: no room for another call
+    calls = len(ai.calls)
+    r = write(api, rahul, brand_id)
+    assert r.status_code == 403 and "your own AI writing allowance" in r.json()["detail"]
+    assert len(ai.calls) == calls                                 # refused before any call
+    mine = allowance(api, rahul)
+    assert (mine["available"], mine["reason"], mine["my_used_tokens"], mine["my_limit_tokens"]) == \
+        (False, "personal_allowance_used", 9_500, 10_000)
+
+    # The owner has no limit of their own and is not held back by Rahul's.
+    assert write(api, owner, brand_id).status_code == 200
+    state = allowance(api, owner)
+    assert (state["available"], state["my_limit_tokens"], state["used_tokens"]) == (True, None, 18_500)
+
+    listed = people(api, owner)
+    assert (listed[rahul.email]["tokens_used"], listed[rahul.email]["completed"],
+            listed[rahul.email]["limit_tokens"]) == (9_500, 2, 10_000)
+    assert (listed[owner.email]["tokens_used"], listed[owner.email]["limit_tokens"]) == (9_000, None)
+
+    # Lifting the limit lets Rahul carry on; it is in the workspace's audit log.
+    assert set_limit(api, owner, owner.workspace_id, rahul.user_id, None).status_code == 200
+    assert write(api, rahul, brand_id).status_code == 200
+    changes = db_exec("SELECT changes FROM audit_events WHERE workspace_id = :ws AND entity_type = 'WorkspaceMember' AND action = 'UPDATE' "
+                      "AND entity_id = :u ORDER BY created_at", ws=owner.workspace_id, u=rahul.user_id).scalars().all()
+    assert [c["after"].get("ai_tokens_per_month") for c in changes] == [10_000, None]
+
+
+def test_zero_switches_ai_off_for_one_person(api, db_exec, ai):
+    owner, brand_id = team(api, db_exec)
+    rahul = with_member(api, owner)
+    assert set_limit(api, owner, owner.workspace_id, rahul.user_id, 0).status_code == 200
+    r = write(api, rahul, brand_id)
+    assert r.status_code == 403 and "switched off for you" in r.json()["detail"]
+    assert allowance(api, rahul)["reason"] == "personal_off" and ai.calls == []
+    assert write(api, owner, brand_id).status_code == 200
+
+
+def test_the_owner_can_switch_ai_off_for_the_whole_workspace(api, db_exec, ai):
+    owner, brand_id = team(api, db_exec)
+    manager = with_member(api, owner, "Meera Manager", role="admin")
+    ws = owner.workspace_id
+    assert api.get(f"{API}/workspaces", headers=owner.headers).json()[0]["ai_writing_enabled"] is True
+
+    # Only the owner decides whether brand profiles and briefs go to the AI provider.
+    r = api.patch(f"{API}/workspaces/{ws}", json={"ai_writing_enabled": False}, headers=manager.headers)
+    assert r.status_code == 403
+    r = api.patch(f"{API}/workspaces/{ws}", json={"ai_writing_enabled": False}, headers=owner.headers)
+    assert r.status_code == 200 and r.json()["ai_writing_enabled"] is False
+
+    for actor in (owner, manager):
+        r = write(api, actor, brand_id)
+        assert r.status_code == 403 and "switched AI writing off" in r.json()["detail"]
+        assert allowance(api, actor)["reason"] == "workspace_off"
+    assert ai.calls == [] and generations(db_exec, owner) == []
+    audit = db_exec("SELECT changes FROM audit_events WHERE entity_type = 'Workspace' AND entity_id = :ws "
+                    "ORDER BY created_at DESC LIMIT 1", ws=ws).scalar_one()
+    assert audit["after"] == {"ai_writing_enabled": False}
+
+    assert api.patch(f"{API}/workspaces/{ws}", json={"ai_writing_enabled": True},
+                     headers=owner.headers).status_code == 200
+    assert write(api, manager, brand_id).status_code == 200
+
+
+def test_who_may_see_and_set_personal_limits(api, db_exec, ai):
+    owner, _ = team(api, db_exec)
+    manager = with_member(api, owner, "Meera Manager", role="admin")
+    rahul = with_member(api, owner)
+    ws = owner.workspace_id
+
+    # Members see only their own figures (in the allowance), not the team's.
+    assert api.get(f"{API}/workspaces/{ws}/ai/people", headers=rahul.headers).status_code == 403
+    assert set_limit(api, rahul, ws, rahul.user_id, None).status_code == 403
+    # Managers set members' limits, not the owner's or their own.
+    assert set_limit(api, manager, ws, rahul.user_id, 20_000).status_code == 200
+    assert set_limit(api, manager, ws, owner.user_id, 20_000).status_code == 403
+    assert set_limit(api, manager, ws, manager.user_id, None).status_code == 403
+    assert set_limit(api, owner, ws, manager.user_id, 50_000).status_code == 200
+    assert people(api, manager)[manager.email]["limit_tokens"] == 50_000
+    # A limit too small for one request is refused in plain words; so is a stranger.
+    r = set_limit(api, owner, ws, rahul.user_id, 5_000)
+    assert r.status_code == 422 and "at least 10,000" in r.text
+    stranger = register(api, "Stranger")
+    assert set_limit(api, owner, ws, stranger.user_id, None).status_code == 404
+    assert set_limit(api, stranger, ws, rahul.user_id, None).status_code == 404
+    assert api.get(f"{API}/workspaces/{ws}/ai/people", headers=stranger.headers).status_code == 404
+
+
+def test_staff_see_each_persons_ai_use_but_cannot_change_it(api, db_exec, ai, admin):  # noqa: F811
+    owner, brand_id = team(api, db_exec)
+    rahul = with_member(api, owner)
+    set_limit(api, owner, owner.workspace_id, rahul.user_id, 30_000)
+    write(api, rahul, brand_id)
+    r = api.get(f"{ADMIN}/workspaces/{owner.workspace_id}/members", headers=admin.headers)
+    assert r.status_code == 200, r.text
+    listed = {m["email"]: m for m in r.json()}
+    assert (listed[rahul.email]["ai_tokens_this_month"], listed[rahul.email]["ai_limit_tokens"]) == (500, 30_000)
+    assert (listed[owner.email]["ai_tokens_this_month"], listed[owner.email]["ai_limit_tokens"]) == (0, None)
+    # Staff are not members, so the customer route does not exist for them.
+    assert set_limit(api, admin, owner.workspace_id, rahul.user_id, None).status_code == 404
+    assert db_exec("SELECT has_column_privilege('omnipost_admin', 'workspace_members', 'ai_tokens_per_month', "
+                   "'UPDATE')").scalar() is False

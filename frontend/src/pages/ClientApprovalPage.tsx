@@ -16,13 +16,14 @@ import { Textarea } from "@/components/ui/textarea";
 import type { Schemas } from "@/lib/api";
 import { deadlineLabel } from "@/lib/approvals";
 import { usePublicPageChrome } from "@/lib/publicPage";
+import { channelName } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 type View = Schemas["PublicViewResponse"];
 type Receipt = Schemas["PublicReceipt"];
 type Failure = { code: string; detail: string };
 
-const PLATFORM_LABEL: Record<string, string> = { instagram: "Instagram", facebook: "Facebook", linkedin: "LinkedIn" };
+const PLATFORM_LABEL: Record<string, string> = { instagram: "Instagram", facebook: "Facebook", linkedin: "LinkedIn", x: "X" };
 
 async function post<T>(path: string, body: unknown): Promise<{ ok: true; data: T } | { ok: false; status: number; error: Failure }> {
   try {
@@ -290,6 +291,7 @@ export function ClientApprovalPage() {
   }
 
   const current = view.platforms.find((p) => p.platform === platform) ?? view.platforms[0];
+  const tall = current?.format === "reel" || current?.format === "story";
   return (
     <Shell>
       {header}
@@ -339,20 +341,22 @@ export function ClientApprovalPage() {
             {view.brand_name.slice(0, 1).toUpperCase()}
           </span>
           <span className="text-sm font-medium">{view.brand_name}</span>
-          {current && <span className="ml-auto text-xs text-muted-foreground">{PLATFORM_LABEL[current.platform] ?? current.platform}</span>}
+          {current && <span className="ml-auto text-xs text-muted-foreground">{channelName(current.platform, current.format)}</span>}
         </div>
         {view.media.length > 0 && (
           <div className="flex snap-x snap-mandatory overflow-x-auto bg-muted" aria-label={`${view.media.length} media item${view.media.length === 1 ? "" : "s"}`}>
             {view.media.map((m, i) =>
               m.media_type === "video" ? (
-                <video key={i} src={m.url} controls playsInline className="aspect-square w-full flex-none snap-center object-contain" />
+                <video key={i} src={m.url} controls playsInline className={cn("w-full flex-none snap-center object-contain", tall ? "aspect-[9/16] max-h-[70vh]" : "aspect-square")} />
               ) : (
-                <SafeImage key={i} retry src={m.url} alt={m.alt_text ?? ""} className="aspect-square w-full flex-none snap-center object-cover" />
+                <SafeImage key={i} retry src={m.url} alt={m.alt_text ?? ""} className={cn("w-full flex-none snap-center", tall ? "aspect-[9/16] max-h-[70vh] object-contain" : "aspect-square object-cover")} />
               ),
             )}
           </div>
         )}
-        <p className="m-0 px-4 py-3 text-[15px] leading-6 break-words whitespace-pre-wrap">{current?.text}</p>
+        <p className="m-0 px-4 py-3 text-[15px] leading-6 break-words whitespace-pre-wrap">
+          {current?.format === "story" ? <span className="text-muted-foreground">A Story has no caption. It disappears after 24 hours.</span> : current?.text}
+        </p>
       </article>
 
       {/* ── Decision bar ─────────────────────────────────────────── */}

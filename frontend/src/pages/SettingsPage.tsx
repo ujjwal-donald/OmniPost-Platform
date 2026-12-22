@@ -12,21 +12,25 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
+import { limitText, tokens } from "@/lib/ai";
 import { deadlineHourPresets, describeHours, describeMinutes, useDeadlineOptions, useLinkOptions } from "@/lib/approvals";
 import { api, ApiError, type UsageSummary, type Workspace } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { formatBytes, formatDate, initials, ROLE_LABEL } from "@/lib/format";
-import { featureEnabled, keys, useFeatures, useMembers, useMyRole } from "@/lib/queries";
+import { featureEnabled, keys, useAiPeople, useFeatures, useMembers, useMyRole, type AiPerson } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 import { useWorkspace } from "@/lib/workspace";
 
+import { AiLimitDialog } from "./AiLimitDialog";
 import { TeamInvitations } from "./TeamInvitations";
+import { WorkspaceLogo } from "./WorkspaceLogo";
 
 /** The plan items a customer cares about day to day (keys from backend app/core/features.py). */
 const PLAN_ITEMS = [
   { key: "facebook_publishing", label: "Posting to Facebook" },
   { key: "instagram_publishing", label: "Posting to Instagram" },
   { key: "linkedin_publishing", label: "Posting to LinkedIn" },
+  { key: "x_publishing", label: "Posting to X" },
   { key: "scheduling", label: "Scheduling and calendar" },
   { key: "caption_templates", label: "Smart Templates" },
   { key: "video_uploads", label: "Videos" },
@@ -34,6 +38,7 @@ const PLAN_ITEMS = [
   { key: "client_approval_links", label: "Client approval links" },
   { key: "approval_reminders", label: "Approval deadlines and reminders" },
   { key: "email_notifications", label: "Email notifications" },
+  { key: "branded_reports", label: "Monthly brand reports" },
 ];
 
 const USAGE_LABEL: Record<string, string> = {
@@ -58,6 +63,11 @@ export function SettingsPage() {
   const workflowOff = featureEnabled(features.data, "approval_workflow") === false;
   const linksOff = featureEnabled(features.data, "client_approval_links") === false;
   const lockedOn = workflowOff && !!workspace?.allow_self_approval;
+  // AI use per person: owners and managers, when the plan has AI writing.
+  const aiOn = featureEnabled(features.data, "ai_captions") === true;
+  const aiPeople = useAiPeople({ enabled: isAdmin && aiOn });
+  const aiOf = (userId: string) => aiPeople.data?.people.find((p) => p.user_id === userId);
+  const [limitFor, setLimitFor] = useState<AiPerson | null>(null);
   const location = useLocation();
   // Arriving from a "See your plan" link or a "joined the team" notice: show that section.
   useEffect(() => {
@@ -75,12 +85,14 @@ export function SettingsPage() {
       approval_due_default_hours?: number;
       certificate_verification_enabled?: boolean;
       email_client_reminders?: boolean;
+      ai_writing_enabled?: boolean;
     }) => api<Workspace>(`/workspaces/${workspace!.id}`, { method: "PATCH", body }),
     onSuccess: () => {
       toast.success("Saved.");
       qc.invalidateQueries({ queryKey: keys.workspaces() });
       qc.invalidateQueries({ queryKey: ["approval-link-options"] });
       qc.invalidateQueries({ queryKey: ["approval-deadline-options"] });
+      qc.invalidateQueries({ queryKey: ["ai-allowance"] });
     },
     onError,
   });
@@ -121,6 +133,8 @@ export function SettingsPage() {
           )}
         </form>
 
+        {workspace && <WorkspaceLogo workspace={workspace} canEdit={isAdmin} />}
+
         <div className="flex items-start justify-between gap-4 rounded-[12px] bg-muted px-4 py-3.5">
           <div className="flex flex-col gap-1">
             <Label htmlFor="self-approval" className="font-semibold">
@@ -128,7 +142,7 @@ export function SettingsPage() {
             </Label>
             <span className="text-[13px] text-muted-foreground">
               On for one-person businesses. Turns off by itself when a second person joins, so someone else always checks. Only
-              the owner can change it.
+              the owner can change it. The owner can always approve their own posts; those approvals are marked self-approved.
             </span>
             {lockedOn && <NotInPlan what="Requiring a second person to approve" />}
           </div>
@@ -236,8 +250,8 @@ export function SettingsPage() {
           </dl>
         )}
         <p className="m-0 text-xs text-muted-foreground">
-          {usage.data ? `${formatBytes(usage.data.media_bytes)} of photos and videos uploaded. ` : ""}AI writing arrives in the next
-          phase; its usage will show here.
+          {usage.data ? `${formatBytes(usage.data.media_bytes)} of photos and videos uploaded.` : ""}
+          {aiOn && isAdmin ? " Each person’s AI writing this month is under Team." : ""}
         </p>
       </Tile>
 
@@ -326,6 +340,30 @@ export function SettingsPage() {
         </div>
       </Tile>
 
+      {aiOn && (
+        <Tile aria-labelledby="ai-h" className="md:col-span-12">
+          <TileTitle id="ai-h">AI writing</TileTitle>
+          <div className="flex items-start justify-between gap-4 rounded-[12px] bg-muted px-4 py-3.5">
+            <div className="flex flex-col gap-1">
+              <Label htmlFor="ai-writing" className="font-semibold">
+                Let the team use AI writing
+              </Label>
+              <span className="text-[13px] text-muted-foreground">
+                Write with AI, Rewrite and Suggest hashtags in Post Studio. When it’s on, the brand profile and the text and post photos someone
+                gives the AI writer are sent to our AI provider. Switch it off and no one in this workspace can use it. Only the
+                workspace owner can change it.
+              </span>
+            </div>
+            <Switch
+              id="ai-writing"
+              checked={workspace?.ai_writing_enabled ?? true}
+              disabled={!isOwner || updateWorkspace.isPending}
+              onCheckedChange={(v) => updateWorkspace.mutate({ ai_writing_enabled: v })}
+            />
+          </div>
+        </Tile>
+      )}
+
       <Tile id="team" aria-labelledby="members-h" className="scroll-mt-6 md:col-span-12">
         <TileTitle id="members-h">Team</TileTitle>
         {members.isLoading ? (
@@ -355,11 +393,35 @@ export function SettingsPage() {
                   {ROLE_LABEL[m.role] ?? m.role}
                 </span>
                 <span className="w-28 text-right text-xs text-muted-foreground">Joined {formatDate(m.joined_at)}</span>
+                {(() => {
+                  const ai = aiOf(m.user_id);
+                  if (!ai) return null;
+                  // The owner sets anyone's limit; managers set members' only (the API checks the same).
+                  const canSet = isOwner || m.role === "member";
+                  return (
+                    <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 text-[13px] sm:pl-12 text-muted-foreground">
+                      <span>
+                        AI this month: <span className="num font-mono text-foreground">{tokens(ai.tokens_used)}</span> tokens · {limitText(ai.limit_tokens)}
+                      </span>
+                      {canSet && (
+                        <button
+                          type="button"
+                          className="font-semibold text-accent-foreground"
+                          aria-label={`Set the AI limit for ${m.full_name}`}
+                          onClick={() => setLimitFor(ai)}
+                        >
+                          Set AI limit
+                        </button>
+                      )}
+                    </div>
+                  );
+                })()}
               </li>
             ))}
           </ul>
         )}
 
+        {limitFor && <AiLimitDialog person={limitFor} onClose={() => setLimitFor(null)} />}
         {isAdmin ? (
           <TeamInvitations isOwner={isOwner} />
         ) : (

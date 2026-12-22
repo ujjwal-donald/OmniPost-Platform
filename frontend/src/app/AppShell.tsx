@@ -3,6 +3,7 @@ import {
   CalendarDays,
   Check,
   ChevronsUpDown,
+  FileText,
   House,
   Infinity as InfinityIcon,
   LayoutGrid,
@@ -54,10 +55,11 @@ const NAV: NavItem[] = [
   { to: "/templates", label: "Templates", icon: LayoutTemplate },
   { to: "/accounts", label: "Social accounts", short: "Accounts", icon: Link2 },
   { to: "/brands", label: "Brands", icon: Briefcase },
+  { to: "/reports", label: "Reports", icon: FileText },
 ];
 const SETTINGS: NavItem = { to: "/settings", label: "Settings", icon: Settings2 };
 const PHONE_BAR = [NAV[0]!, NAV[1]!, NAV[2]!, NAV[4]!];
-const PHONE_MORE = [NAV[3]!, NAV[5]!, SETTINGS];
+const PHONE_MORE = [NAV[3]!, NAV[5]!, NAV[6]!, SETTINGS];
 
 /**
  * Initials on an avatar or tile, drawn by CSS: decorative, since the button
@@ -71,7 +73,9 @@ function Initials({ text }: { text: string }) {
 /** Sections the workspace's plan doesn't include are left out of every menu. */
 function usePlanNav(): <T extends { to: string }>(items: T[]) => T[] {
   const templatesOff = useFeatureOff("caption_templates");
-  return (items) => items.filter((item) => !(templatesOff && item.to === "/templates"));
+  const reportsOff = useFeatureOff("branded_reports");
+  return (items) =>
+    items.filter((item) => !(templatesOff && item.to === "/templates") && !(reportsOff && item.to === "/reports"));
 }
 
 const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
@@ -434,6 +438,7 @@ function Sidebar() {
     { to: "/posts", label: "All posts", icon: SquarePen, active: under("/posts") && !approving },
     { to: "/calendar", label: "Calendar", icon: CalendarDays, active: under("/calendar") },
     { to: "/templates", label: "Templates", icon: LayoutTemplate, active: under("/templates") },
+    { to: "/reports", label: "Reports", icon: FileText, active: under("/reports") },
   ];
   const accountsActive = under("/accounts") || under("/social-accounts");
   const workspaceItems: SideItem[] = [

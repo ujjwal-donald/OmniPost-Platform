@@ -1,11 +1,12 @@
 from datetime import datetime, timedelta, timezone
 from typing import List
-from uuid import UUID
+from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile, status
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
+from starlette.concurrency import run_in_threadpool
 
 from app.config import settings
 from app.core.dependencies import client_ip, get_current_user, get_workspace_member, require_role
@@ -25,6 +26,7 @@ from app.services.audit import record_audit_event
 from app.services import accounts
 from app.services.features import require_feature, resolve_features
 from app.services.platform_settings import get_setting
+from app.services.storage import get_storage
 
 router = APIRouter(prefix="/workspaces", tags=["Workspaces"], dependencies=[Depends(workspace_rate_limit)])
 
@@ -133,6 +135,13 @@ async def update_workspace(workspace_id: UUID, req: WorkspaceUpdate, request: Re
         before["email_client_reminders"] = workspace.email_client_reminders
         workspace.email_client_reminders = req.email_client_reminders
         after["email_client_reminders"] = req.email_client_reminders
+    if req.ai_writing_enabled is not None:
+        # Whether the workspace's brand profiles and briefs go to the AI
+        # provider at all is the owner's call (plan §4.4).
+        require_role(member, WorkspaceRole.OWNER)
+        before["ai_writing_enabled"] = workspace.ai_writing_enabled
+        workspace.ai_writing_enabled = req.ai_writing_enabled
+        after["ai_writing_enabled"] = req.ai_writing_enabled
     if after:
         record_audit_event(
             db, action=AuditAction.UPDATE, entity_type="Workspace", entity_id=workspace.id,
@@ -141,6 +150,49 @@ async def update_workspace(workspace_id: UUID, req: WorkspaceUpdate, request: Re
         )
     await db.commit()
     await db.refresh(workspace)
+    return WorkspaceResponse.model_validate(workspace)
+
+
+async def _replace_logo(db, workspace: Workspace, new_key: str | None, user: User, request: Request) -> None:
+    """Point the workspace at another logo file (or none), then delete the old one."""
+    old_key, workspace.logo_storage_key = workspace.logo_storage_key, new_key
+    record_audit_event(
+        db, action=AuditAction.UPDATE, entity_type="Workspace", entity_id=workspace.id,
+        workspace_id=workspace.id, user_id=user.id, user_email=user.email, user_name=user.full_name,
+        changes={"before": {"logo_file": old_key}, "after": {"logo_file": new_key}}, ip_address=client_ip(request),
+    )
+    await db.commit()
+    if old_key:
+        await run_in_threadpool(get_storage().delete, old_key)
+    await db.refresh(workspace)
+
+
+@router.post("/{workspace_id}/logo", response_model=WorkspaceResponse)
+async def upload_workspace_logo(workspace_id: UUID, request: Request, file: UploadFile = File(...),
+                                db: AsyncSession = Depends(get_db),
+                                user: User = Depends(get_current_user)):
+    """The agency's logo for client reports. Same checks as post photos."""
+    from app.api.v1.media import read_validated_upload  # local import avoids cycle at module load
+    member = await get_workspace_member(workspace_id, db, user)
+    require_role(member, WorkspaceRole.OWNER, WorkspaceRole.ADMIN)
+    data, ext, _mime, _type = await read_validated_upload(file, images_only=True)
+    key = f"workspaces/{workspace_id}/logo-{uuid4().hex}{ext}"
+    await run_in_threadpool(get_storage().save, key, data)
+    # Locked, so two uploads at once can't leave a file nobody points at.
+    workspace = await db.scalar(select(Workspace).where(Workspace.id == workspace_id).with_for_update())
+    await _replace_logo(db, workspace, key, user, request)
+    return WorkspaceResponse.model_validate(workspace)
+
+
+@router.delete("/{workspace_id}/logo", response_model=WorkspaceResponse)
+async def remove_workspace_logo(workspace_id: UUID, request: Request,
+                                db: AsyncSession = Depends(get_db),
+                                user: User = Depends(get_current_user)):
+    member = await get_workspace_member(workspace_id, db, user)
+    require_role(member, WorkspaceRole.OWNER, WorkspaceRole.ADMIN)
+    workspace = await db.scalar(select(Workspace).where(Workspace.id == workspace_id).with_for_update())
+    if workspace.logo_storage_key:
+        await _replace_logo(db, workspace, None, user, request)
     return WorkspaceResponse.model_validate(workspace)
 
 

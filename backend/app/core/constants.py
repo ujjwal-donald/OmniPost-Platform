@@ -5,6 +5,7 @@ PLATFORM_CHAR_LIMITS: dict[str, int] = {
     SocialPlatform.INSTAGRAM.value: 2_200,
     SocialPlatform.FACEBOOK.value: 63_206,
     SocialPlatform.LINKEDIN.value: 3_000,
+    SocialPlatform.X.value: 280,   # X counts in its own way: publishing/x_text.py
 }
 
 IG_ASPECT_RATIO_MIN = 4 / 5   # 0.8 portrait

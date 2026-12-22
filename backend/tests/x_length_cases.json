@@ -1,0 +1,22 @@
+[
+  ["", 0],
+  ["Hello, world!", 13],
+  ["café", 4],
+  ["cafe\u0301", 4],
+  ["नमस्ते", 6],
+  ["日本", 4],
+  ["😀", 2],
+  ["👨‍👩‍👧‍👦", 2],
+  ["👍🏽", 2],
+  ["🇮🇳", 2],
+  ["❤️", 2],
+  ["1️⃣", 2],
+  ["© 2026", 6],
+  ["“Quoted” – it’s fine…", 22],
+  ["https://example.com/a/very/long/path?with=query", 23],
+  ["See https://example.com.", 28],
+  ["Visit aura.in today", 35],
+  ["Mail me@aura.com", 16],
+  ["Fresh. Come early", 17],
+  ["Hi\n\n#bakery #fresh\n\n👉 Order", 28]
+]

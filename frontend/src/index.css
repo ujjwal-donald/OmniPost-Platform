@@ -234,6 +234,9 @@
   .tile-linkedin {
     background: #0a66c2;
   }
+  .tile-x {
+    background: #000000;
+  }
   /* A brand's own colour (set --b inline via brandStyle) on its tile and avatars */
   .brand-tile {
     --b: #8b97ad; /* overridden inline per brand */
@@ -393,7 +396,7 @@ textarea[aria-invalid="true"],
   mask-image: radial-gradient(closest-side, #000 62%, transparent 100%);
 }
 
-/* Printing the approval certificate prints only the certificate */
+/* Printing the approval certificate or a monthly report prints only that sheet */
 @media print {
   @page { size: A4; margin: 14mm; }
   body * { visibility: hidden !important; }

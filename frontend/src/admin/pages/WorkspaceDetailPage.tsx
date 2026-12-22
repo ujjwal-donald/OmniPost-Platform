@@ -276,13 +276,15 @@ function MembersTab({ w, members }: TabProps & { members: UseQueryResult<AdminMe
         {(list) => (
           <div className="table-scroll">
             <table className="table">
-              <thead><tr><th scope="col">Person</th><th scope="col">Role</th><th scope="col">Joined</th><th scope="col">Login</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
+              <thead><tr><th scope="col">Person</th><th scope="col">Role</th><th scope="col">Joined</th><th scope="col" className="num">AI tokens, month</th><th scope="col">AI limit</th><th scope="col">Login</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
               <tbody>
                 {list.map((m) => (
                   <tr key={m.user_id}>
                     <td><div className="name"><Link to={`/admin/users/${m.user_id}`}>{m.full_name}</Link><span>{m.email}</span></div></td>
                     <td>{m.role === "owner" ? <Chip tone="person">Owner</Chip> : <Chip>{m.role === "admin" ? "Admin" : "Member"}</Chip>}</td>
                     <td className="mono cool">{fmtDate(m.joined_at)}</td>
+                    <td className={`num${m.ai_limit_tokens != null && m.ai_limit_tokens > 0 && m.ai_tokens_this_month > m.ai_limit_tokens ? " over" : ""}`}>{num(m.ai_tokens_this_month ?? 0)}</td>
+                    <td className="small">{m.ai_limit_tokens == null ? <span className="muted">Workspace’s</span> : m.ai_limit_tokens === 0 ? <Chip>Off</Chip> : <span className="mono">{num(m.ai_limit_tokens)}</span>}</td>
                     <td>{m.is_active ? <Chip tone="ok">Active</Chip> : <Chip tone="bad">Deactivated</Chip>}</td>
                     <td>
                       <div className="actions-cell">

@@ -97,6 +97,7 @@ export const PLATFORM_FEATURE: Record<string, string> = {
   facebook: "facebook_publishing",
   instagram: "instagram_publishing",
   linkedin: "linkedin_publishing",
+  x: "x_publishing",
 };
 
 /** Can this workspace post to `platform` right now? undefined while unknown. */
@@ -130,6 +131,19 @@ export function useAiAllowance() {
     queryFn: () => api<AiAllowance>(`/workspaces/${workspace!.id}/ai/allowance`),
     enabled: !!workspace,
     staleTime: 60_000,
+  });
+}
+
+export type AiPeople = Schemas["AIPeopleUsage"];
+export type AiPerson = Schemas["AIPersonUsage"];
+
+/** Each team member's AI writing this month and their own limit (owner and managers only). */
+export function useAiPeople({ enabled = true }: { enabled?: boolean } = {}) {
+  const { workspace } = useWorkspace();
+  return useQuery({
+    queryKey: ["ai-people", workspace?.id],
+    queryFn: () => api<AiPeople>(`/workspaces/${workspace!.id}/ai/people`),
+    enabled: !!workspace && enabled,
   });
 }
 

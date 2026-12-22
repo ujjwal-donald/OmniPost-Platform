@@ -8,11 +8,12 @@ never parsed. Nothing the person typed is logged here.
 """
 import logging
 from dataclasses import dataclass
-from typing import Generic, Literal, Protocol, TypeVar
+from typing import Generic, Literal, Protocol, Sequence, TypeVar
 
 from pydantic import BaseModel, ValidationError
 
 from app.config import settings
+from app.services.ai.images import AIImage
 
 logger = logging.getLogger(__name__)
 
@@ -36,7 +37,22 @@ class AIResult(Generic[T]):
 
 class AIProvider(Protocol):
     async def generate(self, *, model: str, system: str, prompt: str, output: type[T],
-                       max_tokens: int, effort: str) -> AIResult[T]: ...
+                       max_tokens: int, effort: str, images: Sequence[AIImage] = ()) -> AIResult[T]: ...
+
+
+def user_content(prompt: str, images: Sequence[AIImage]) -> str | list[dict]:
+    """The user message: photos first (the provider reads them best before
+    the text), each labelled when there are several, then the task."""
+    if not images:
+        return prompt
+    blocks: list[dict] = []
+    for number, image in enumerate(images, 1):
+        if len(images) > 1:
+            blocks.append({"type": "text", "text": f"Photo {number}:"})
+        blocks.append({"type": "image", "source": {"type": "base64", "media_type": image.media_type,
+                                                    "data": image.base64}})
+    blocks.append({"type": "text", "text": prompt})
+    return blocks
 
 
 class AnthropicProvider:
@@ -47,7 +63,7 @@ class AnthropicProvider:
         self._client = AsyncAnthropic(api_key=api_key, timeout=timeout, max_retries=2)
 
     async def generate(self, *, model: str, system: str, prompt: str, output: type[T],
-                       max_tokens: int, effort: str) -> AIResult[T]:
+                       max_tokens: int, effort: str, images: Sequence[AIImage] = ()) -> AIResult[T]:
         import anthropic
 
         try:
@@ -55,7 +71,7 @@ class AnthropicProvider:
                 model=model,
                 max_tokens=max_tokens,
                 system=system,
-                messages=[{"role": "user", "content": prompt}],
+                messages=[{"role": "user", "content": user_content(prompt, images)}],
                 output_config={
                     "effort": effort,
                     "format": {"type": "json_schema", "schema": anthropic.transform_schema(output)},

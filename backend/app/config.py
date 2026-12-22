@@ -43,6 +43,7 @@ class Settings(BaseSettings):
     # (a post's row lock blocks its "Post now") or connections forever.
     DB_STATEMENT_TIMEOUT_MS: int = 30_000
     DB_IDLE_IN_TRANSACTION_TIMEOUT_MS: int = 300_000  # API only; uploads can be slow
+    POST_LOCK_WAIT_MS: int = 5_000  # how long a change waits for another change on the same post
     WORKER_STATEMENT_TIMEOUT_MS: int = 60_000
 
     # --- Redis (Celery broker + rate limiting) ---
@@ -97,9 +98,14 @@ class Settings(BaseSettings):
     LINKEDIN_REDIRECT_URI: str = "http://localhost:8000/api/v1/social/callback/linkedin"
     # Sent as the LinkedIn-Version header (YYYYMM). LinkedIn retires each
     # version about a year after release, so move this forward regularly.
-    # UNVERIFIED: inferred from the name of LinkedIn's docs release, which does
-    # not state a header value. Confirm on the first call with a real token.
+    # 202611 was the latest listed on LinkedIn's versioning page on 2026-12-22.
     LINKEDIN_API_VERSION: str = "202611"
+
+    # --- X (Twitter) ---
+    X_CLIENT_ID: str = ""
+    X_CLIENT_SECRET: str = ""
+    # X wants 127.0.0.1, not localhost, on a development machine.
+    X_REDIRECT_URI: str = "http://127.0.0.1:8000/api/v1/social/callback/x"
 
     # --- Frontend (OAuth callback redirects back here) ---
     FRONTEND_URL: str = "http://localhost:5173"

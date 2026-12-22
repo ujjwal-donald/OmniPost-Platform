@@ -42,6 +42,7 @@ PLATFORM_FEATURE: dict[SocialPlatform, str] = {
     SocialPlatform.FACEBOOK: "facebook_publishing",
     SocialPlatform.INSTAGRAM: "instagram_publishing",
     SocialPlatform.LINKEDIN: "linkedin_publishing",
+    SocialPlatform.X: "x_publishing",
 }
 
 

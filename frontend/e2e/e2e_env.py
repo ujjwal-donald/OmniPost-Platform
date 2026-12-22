@@ -59,8 +59,13 @@ def configure(create_database: bool = False):
     os.environ["ENVIRONMENT"] = "development"
     os.environ["DEBUG"] = "false"
     os.environ["EMAIL_BACKEND"] = "console"
+    # Never the bucket in a developer's .env: the tests upload files.
+    os.environ["STORAGE_BACKEND"] = "local"
     # AI writing without a key or cost: obvious placeholder text (never in production).
+    # A real key in backend/.env would win over the practice writer and spend
+    # credit on every run, so it is blanked here (the environment beats .env).
     os.environ["AI_PRACTICE_MODE"] = "true"
+    os.environ["ANTHROPIC_API_KEY"] = ""
     os.environ["RATE_LIMIT_AUTH_ATTEMPTS"] = "100000"
     os.environ["RATE_LIMIT_WORKSPACE_PER_MINUTE"] = "100000"
     return sync_target

@@ -239,7 +239,8 @@ def test_manager_certificate_verify_and_publish_outcome(api):
     post = _post(api, t.writer, post_id)
     assert cert["status"] == "current" and cert["fingerprint"] == post["content_hash"]
     assert len(cert["id"]) == 14 and cert["id"].count("-") == 2
-    assert cert["approval"]["approver"] == {"name": "Priya Shah", "kind": "manager", "role": "admin"}
+    assert cert["approval"]["approver"] == {"name": "Priya Shah", "kind": "manager", "role": "admin",
+                                            "self_approved": False}
     assert cert["approval"]["submitted_by"] == "Wanda Writer" and cert["approval"]["due_at"]
     assert cert["approval"]["acted_by_assignee"] is True and cert["approval"]["backfilled"] is False
     assert [s["action"] for s in cert["trail"]] == ["submitted", "approved"]

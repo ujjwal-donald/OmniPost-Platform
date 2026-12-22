@@ -126,6 +126,9 @@ class AdminMember(BaseModel):
     is_active: bool
     role: str
     joined_at: datetime
+    # AI writing this month (completed requests only) and the limit their workspace gave them.
+    ai_tokens_this_month: int = 0
+    ai_limit_tokens: Optional[int] = None    # None = no limit of their own; 0 = AI off for them
 
 
 class AdminInvitation(BaseModel):

@@ -120,7 +120,14 @@ function Genuine({ cert }: { cert: PublicCertificate }) {
     ["Number", cert.id],
     ["Issued by", cert.agency_name],
     ["Brand", cert.brand_name],
-    ["Approved by", cert.approver_kind === "client" ? `${cert.approved_by} (client)` : cert.approved_by],
+    [
+      "Approved by",
+      cert.approver_kind === "client"
+        ? `${cert.approved_by} (client)`
+        : cert.self_approved
+          ? `${cert.approved_by} (self-approved: approved their own post)`
+          : cert.approved_by,
+    ],
     ["Approved on", when.format(new Date(cert.approved_at))],
     ["Version", String(cert.version)],
     ...(cert.ai_assisted ? [["Draft", "Started from AI-written text, then approved by a person"] as [string, string]] : []),

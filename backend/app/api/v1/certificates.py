@@ -76,6 +76,7 @@ class PublicCertificateResponse(BaseModel):
     approved_at: str
     approved_by: str
     approver_kind: str             # manager | client
+    self_approved: bool = False    # the author approved their own post (no second person)
     fingerprint: str
     ai_assisted: bool = False      # the draft started from AI-written text (no model or names here)
     published: list[dict]          # [{platform, published_at}] — completed only, no links
@@ -160,6 +161,7 @@ async def verify(certificate_id: str, request: Request, response: Response, db=D
         version=cert.version, approved_at=cert.approved_at.isoformat(),
         approved_by=(snap.get("approver") or {}).get("name") or "",
         approver_kind=(snap.get("approver") or {}).get("kind") or "manager",
+        self_approved=bool((snap.get("approver") or {}).get("self_approved")),
         fingerprint=cert.content_hash,
         ai_assisted=bool(snap.get("ai")),
         published=[{"platform": p["platform"], "published_at": p["published_at"]}

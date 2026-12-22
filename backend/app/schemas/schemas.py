@@ -1,6 +1,6 @@
 import json
 from datetime import datetime, timezone
-from typing import Optional
+from typing import Literal, Optional
 from uuid import UUID
 
 from pydantic import BaseModel, EmailStr, Field, field_validator
@@ -30,6 +30,7 @@ class PlatformOverride(BaseModel):
     caption: Optional[str] = Field(None, max_length=CAPTION_MAX)
     hashtags: Optional[list[str]] = None
     cta: Optional[str] = Field(None, max_length=NAME_MAX)
+    format: Optional[Literal["feed", "reel", "story"]] = None   # Instagram only; left out = feed
 
     @field_validator("hashtags")
     @classmethod
@@ -38,7 +39,7 @@ class PlatformOverride(BaseModel):
 
 
 def _clean_targets(v):
-    """platform_targets: {"instagram": {caption?, hashtags?, cta?}, ...}.
+    """platform_targets: {"instagram": {caption?, hashtags?, cta?, format?}, ...}.
     Keys must be known platforms; empty overrides are dropped."""
     if v is None:
         return None
@@ -54,6 +55,10 @@ def _clean_targets(v):
         # exclude_UNSET, not exclude_none: an explicit null means "clear this
         # field for this platform" and must survive; an omitted field inherits.
         cleaned = PlatformOverride.model_validate(val).model_dump(exclude_unset=True)
+        if cleaned.get("format") in ("reel", "story") and key != SocialPlatform.INSTAGRAM.value:
+            raise ValueError("Reels and Stories can only be posted to Instagram.")
+        if cleaned.get("format") in (None, "feed"):
+            cleaned.pop("format", None)  # the default is stored one way, so the content hash is too
         if cleaned:
             out[key] = cleaned
     return out
@@ -222,6 +227,8 @@ class WorkspaceUpdate(BaseModel):
     certificate_verification_enabled: Optional[bool] = None
     # Owner/admin. Email deadline reminders to client contacts automatically.
     email_client_reminders: Optional[bool] = None
+    # Owner only. False: no one in the workspace can use AI writing.
+    ai_writing_enabled: Optional[bool] = None
 
     @field_validator("name", mode="before")
     @classmethod
@@ -239,6 +246,8 @@ class WorkspaceResponse(BaseModel):
     approval_due_default_hours: Optional[int] = None
     certificate_verification_enabled: bool = True
     email_client_reminders: bool = False
+    ai_writing_enabled: bool = True
+    logo_url: Optional[str] = None
     created_at: datetime
 
     model_config = {"from_attributes": True}
@@ -339,6 +348,9 @@ class PostMediaResponse(BaseModel):
     media_type: str
     sort_order: int
     alt_text: Optional[str] = None
+    width: Optional[int] = None
+    height: Optional[int] = None
+    duration_seconds: Optional[float] = None   # videos
 
 
 class PostCreate(BaseModel):

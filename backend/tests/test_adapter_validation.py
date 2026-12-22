@@ -17,21 +17,20 @@ def test_empty_text_rejected():
 
 def test_media_rules():
     assert get_adapter("instagram").validate_media([])            # IG needs an image
-    assert get_adapter("instagram").validate_media(["a", "b"])    # single image in MVP
+    assert get_adapter("instagram").validate_media(["a", "b"]) == []  # a carousel
     assert get_adapter("facebook").validate_media(["a"]) == []
     assert get_adapter("linkedin").validate_media(["a", "b"]) == []  # photos are posted
 
 
-def test_meta_refuses_video_before_publishing():
-    """Facebook and Instagram post photos only in Phase 1: a video must fail the
-    pre-publish check, not reach Meta as a photo URL."""
-    video = MediaItem(url="v", kind="video", mime="video/mp4")
-    photo = MediaItem(url="p", mime="image/jpeg")
-    for platform in ("facebook", "instagram"):
-        adapter = get_adapter(platform)
-        assert adapter.validate_media(["p"], [photo]) == []
-        (error,) = adapter.validate_media(["v"], [video])
-        assert "video" in error.lower() and "Phase 2" in error
+def test_facebook_media_rules():
+    fb = get_adapter("facebook")
+    photo, video = MediaItem(url="p", mime="image/jpeg"), MediaItem(url="v", kind="video", mime="video/mp4")
+    for items in ([], [photo], [photo] * 10, [video], [MediaItem(url="m", kind="video", mime="video/quicktime")]):
+        assert fb.validate_media(["x"] * len(items), items) == []
+    for items, words in (([photo, video], "not both"), ([video, video], "not both"), ([photo] * 11, "at most 10"),
+                         ([MediaItem(url="w", kind="video", mime="video/webm")], "MP4 or MOV")):
+        (error,) = fb.validate_media(["x"] * len(items), items)
+        assert words in error
 
 
 def test_linkedin_media_rules():

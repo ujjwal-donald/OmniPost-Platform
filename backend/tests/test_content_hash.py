@@ -1,14 +1,38 @@
-from app.core.security import compute_content_hash
+from app.core.security import compute_content_hash, content_matches, post_content_hash
 
 
 def test_hash_is_sha256_hex():
     assert len(compute_content_hash("caption", [])) == 64
 
 
-def test_media_order_does_not_matter():
-    a = compute_content_hash("c", ["id-1", "id-2"])
-    b = compute_content_hash("c", ["id-2", "id-1"])
-    assert a == b
+def _post(*media):
+    """media: (id, sort_order) pairs."""
+    from types import SimpleNamespace as NS
+    return NS(caption="c", hashtags=[], cta=None, platform_targets={},
+              media=[NS(id=i, sort_order=o) for i, o in media])
+
+
+def test_media_order_is_part_of_the_hash():
+    """The order of a carousel, and so its cover, is what the client approved."""
+    assert compute_content_hash("c", ["id-1", "id-2"]) != compute_content_hash("c", ["id-2", "id-1"])
+    # sort_order decides, not the order the rows happen to be loaded in
+    assert post_content_hash(_post(("a", 0), ("b", 1))) == post_content_hash(_post(("b", 1), ("a", 0)))
+    assert post_content_hash(_post(("a", 0), ("b", 1))) != post_content_hash(_post(("a", 1), ("b", 0)))
+
+
+def test_single_photo_hash_is_unchanged_by_the_order_rule():
+    """Recorded before the rule changed: old approvals must keep matching."""
+    import hashlib
+    assert compute_content_hash("c", ["id-1"]) == hashlib.sha256("c\x1eid-1\x1e\x1e\x1e{}".encode()).hexdigest()
+
+
+def test_approvals_recorded_before_the_order_rule_still_match():
+    post = _post(("b", 0), ("a", 1))
+    old_style = compute_content_hash("c", ["a", "b"])   # IDs sorted, as it used to be
+    assert old_style != post_content_hash(post)
+    assert content_matches(post, old_style) and content_matches(post, post_content_hash(post))
+    assert not content_matches(post, compute_content_hash("edited", ["a", "b"]))
+    assert not content_matches(post, None)
 
 
 def test_caption_change_invalidates():

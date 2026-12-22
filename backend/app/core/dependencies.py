@@ -9,7 +9,8 @@ from uuid import UUID
 import jwt as pyjwt
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from sqlalchemy import select
+from sqlalchemy import select, text
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -141,7 +142,22 @@ async def get_post_access(post_id: UUID, db: AsyncSession, user: User) -> Post:
     )
     if request_is_write.get():
         stmt = stmt.with_for_update(of=Post)
-    post = await db.scalar(stmt)
+        # Wait a few seconds for another request on the same post, not the
+        # full statement timeout, and then say so instead of a server error.
+        await db.execute(text(f"SET LOCAL lock_timeout = '{settings.POST_LOCK_WAIT_MS}ms'"))
+        try:
+            post = await db.scalar(stmt)
+        except DBAPIError as e:
+            codes = {getattr(e.orig, "sqlstate", None), getattr(e.orig.__cause__, "sqlstate", None)}
+            if "55P03" not in codes:  # lock_not_available
+                raise
+            await db.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="This post is busy with another change (a photo may still be uploading). Try again in a moment.",
+            ) from e
+    else:
+        post = await db.scalar(stmt)
     if post is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Post not found.")
     if request_is_write.get():

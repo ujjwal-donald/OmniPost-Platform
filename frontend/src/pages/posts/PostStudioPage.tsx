@@ -48,21 +48,23 @@ import { api, ApiError, type Post } from "@/lib/api";
 import { REWRITE_LABEL, type AIUse, type RewriteStyle } from "@/lib/ai";
 import { useAuth } from "@/lib/auth";
 import { brandColor, brandStyle } from "@/lib/brandColor";
-import { daysUntil, humanize, PLATFORMS, platformName, toLocalInputValue, type Platform } from "@/lib/format";
+import { daysUntil, formatDuration, humanize, PLATFORMS, platformName, toLocalInputValue, type Platform, type PostFormat } from "@/lib/format";
 import { keys, useAccounts, useAiAllowance, useFeatureOff, useMembers, useMyRole, useTemplates, type Template } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 import { useWorkspace } from "@/lib/workspace";
 
 import { AIHashtagsDialog, AIRewriteDialog, AIWriteDialog } from "./AIDialogs";
 import { ApprovalActions, ApprovalRecord, usePostHistory } from "./ApprovalPanel";
-import { CHAR_LIMIT, HashtagInput, limitState, LimitRing, linkedinMediaNotice, PlatformMark, PlatformPreview, renderPostText } from "./parts";
+import { InstagramFormatPicker, instagramNotice } from "./instagram";
+import { CHAR_LIMIT, HashtagInput, limitState, LimitRing, facebookMediaNotice, linkedinMediaNotice, PlatformMark, PlatformPreview, renderPostText, textLength } from "./parts";
+import { xMediaNotice } from "./x";
 import { focusPublishPanel, JobsPanel, PublishPanel } from "./PublishPanel";
 import { ReviewerDialog, ReviewPanel } from "./ReviewerDialogs";
 import { ReviewStudio } from "./ReviewStudio";
 import { shortHash } from "./Seal";
 import { TemplateBrowserDialog, TemplateFillDialog, type TemplateResult } from "./TemplateDialogs";
 
-type Override = { caption?: string | null; hashtags?: string[] | null; cta?: string | null };
+type Override = { caption?: string | null; hashtags?: string[] | null; cta?: string | null; format?: PostFormat };
 type Form = {
   title: string;
   caption: string;
@@ -71,14 +73,24 @@ type Form = {
   targets: Partial<Record<Platform, Override>>;
 };
 
+/** An override can hold only a format (Instagram Reel) and still use the shared words. */
+const hasOwnText = (o: Override | undefined) => !!o && ("caption" in o || "hashtags" in o || "cta" in o);
+
 const EMPTY: Form = { title: "", caption: "", hashtags: [], cta: "", targets: {} };
 const LOCKED: Post["status"][] = ["pending_approval", "publishing", "published", "partially_published"];
 // Editing these sends the post back to draft (the backend resets them).
 const NEEDS_REAPPROVAL: Post["status"][] = ["approved", "scheduled", "failed"];
-// The preview and channel cards read left to right in this order.
-const CHANNELS: Platform[] = ["instagram", "facebook", "linkedin"];
+// The preview and channel cards read left to right in this order. X joins once an account is connected.
+const BASE_CHANNELS: Platform[] = ["instagram", "facebook", "linkedin"];
 /** Drafts save themselves this long after the last keystroke. */
 const AUTOSAVE_MS = 1500;
+/** Why AI writing is shown but can't be used now (allowance reasons from the API). */
+const AI_BLOCKED: Record<string, string | undefined> = {
+  workspace_off: "The workspace owner has switched AI writing off",
+  allowance_used: "This month’s AI writing allowance is used up",
+  personal_allowance_used: "You’ve used your own AI writing allowance for this month",
+  personal_off: "AI writing is switched off for you in this workspace",
+};
 
 function formFromPost(p: Post): Form {
   return {
@@ -184,6 +196,7 @@ export function PostStudioPage() {
   const { workspace, brands } = useWorkspace();
   const role = useMyRole();
   const accounts = useAccounts();
+  const CHANNELS: Platform[] = accounts.data?.some((a) => a.is_active && a.platform === "x") ? [...BASE_CHANNELS, "x"] : BASE_CHANNELS;
   const members = useMembers();
 
   // A new post that just got its id arrives with the post already in the
@@ -237,7 +250,8 @@ export function PostStudioPage() {
   const isAdmin = role === "owner" || role === "admin";
   const isAuthor = post.data?.created_by === user?.id;
   const canManage = isNew || isAuthor || isAdmin;
-  const selfApprovalBlocked = isAuthor && workspace?.allow_self_approval === false;
+  // The owner may always approve their own post (recorded as self-approved).
+  const selfApprovalBlocked = isAuthor && workspace?.allow_self_approval === false && role !== "owner";
   const canApprove = !!post.data && isAdmin && !selfApprovalBlocked;
   const approveBlockedReason = !isAdmin
     ? "An owner or manager will review it."
@@ -449,9 +463,10 @@ export function PostStudioPage() {
 
   // ── AI writing ───────────────────────────────────────────────────────
   const aiAllowance = useAiAllowance();
-  // Shown when it can be used, or when this month's allowance is used up (then disabled, with the reason).
-  const aiShown = !!aiAllowance.data && (aiAllowance.data.available || aiAllowance.data.reason === "allowance_used");
-  const aiUsedUp = aiAllowance.data?.reason === "allowance_used";
+  // Shown when it can be used, or when an allowance stops it (then disabled, with the reason).
+  const aiBlocked = AI_BLOCKED[aiAllowance.data?.reason ?? ""];
+  const aiShown = !!aiAllowance.data && (aiAllowance.data.available || !!aiBlocked);
+  const aiUsedUp = !!aiBlocked;
   const aiIdsRef = useRef<Set<string>>(new Set());
   const [aiWriteOpen, setAiWriteOpen] = useState(false);
   const [rewriteStyle, setRewriteStyle] = useState<RewriteStyle | null>(null);
@@ -504,6 +519,20 @@ export function PostStudioPage() {
       return { ...f, targets };
     });
   }
+  const formatOf = (p: Platform): PostFormat => form.targets[p]?.format ?? "feed";
+  function setInstagramFormat(format: PostFormat) {
+    const text: Override = { ...form.targets.instagram };
+    delete text.format;
+    const next: Override = format === "feed" ? text : { ...text, format };
+    setOverride("instagram", Object.keys(next).length ? next : undefined);
+    setPreviewTab("instagram");
+  }
+  /** Own words on or off, keeping the format. */
+  function setOwnText(p: Platform, on: boolean) {
+    const format = form.targets[p]?.format;
+    const next: Override = { ...(format ? { format } : {}), ...(on ? { caption: form.caption, hashtags: form.hashtags } : {}) };
+    setOverride(p, Object.keys(next).length ? next : undefined);
+  }
   const shown = (p: Platform) => {
     const o = form.targets[p];
     return {
@@ -513,8 +542,9 @@ export function PostStudioPage() {
     };
   };
   const lengthOn = (p: Platform) => {
+    if (formatOf(p) === "story") return 0; // Stories have no caption
     const s = shown(p);
-    return [...renderPostText(s.caption, s.hashtags, s.cta, p)].length;
+    return textLength(renderPostText(s.caption, s.hashtags, s.cta, p), p);
   };
   const previewPlatform: Platform = tab === "all" ? previewTab : tab;
 
@@ -526,6 +556,12 @@ export function PostStudioPage() {
   const media = useMemo(() => [...(post.data?.media ?? [])].sort((a, b) => a.sort_order - b.sort_order), [post.data?.media]);
   const firstImage = media.find((m) => m.media_type !== "video")?.media_url;
   const imageUrls = useMemo(() => media.filter((m) => m.media_type !== "video").map((m) => m.media_url), [media]);
+  const aiPhotos = useMemo(
+    () => media.filter((m) => m.media_type !== "video").map((m) => ({ id: m.id, url: m.media_url, alt: m.alt_text ?? "" })),
+    [media],
+  );
+  const igFormat = formatOf("instagram");
+  const igNotice = useMemo(() => instagramNotice(media, igFormat), [media, igFormat]);
   const linkedinNotice = useMemo(() => linkedinMediaNotice(media), [media]);
 
   const p = post.data;
@@ -538,9 +574,15 @@ export function PostStudioPage() {
   }, [showPublish]);
 
   /** A pre-publish check asked for a fix: take the user to that part of the post. */
-  function goFix(target: "photos" | "caption") {
+  function goFix(target: "photos" | "caption" | "format") {
     if (target === "caption") return focusCaption();
     setTab("all");
+    if (target === "format") {
+      const picker = document.getElementById("ig-format");
+      picker?.scrollIntoView({ behavior: "smooth", block: "center" });
+      picker?.querySelector<HTMLInputElement>("input:checked")?.focus({ preventScroll: true });
+      return;
+    }
     document.getElementById("media-h")?.scrollIntoView({ behavior: "smooth", block: "center" });
     // Opening the file picker must happen inside the click, so this stays synchronous.
     mediaInputRef.current?.click();
@@ -630,7 +672,8 @@ export function PostStudioPage() {
           imageUrl={firstImage}
           imageUrls={imageUrls}
           linkedinNotice={linkedinNotice}
-          mediaCount={media.length}
+          media={media}
+          format={formatOf(previewPlatform)}
           authorName={members.data?.find((m) => m.user_id === p.created_by)?.full_name}
           submitted={history.data?.find((h) => h.action === "submitted")}
           expiring={expiring}
@@ -725,7 +768,7 @@ export function PostStudioPage() {
 
       <div className="flex flex-1 flex-col lg:min-h-0 lg:flex-row">
         {/* ── Composer ──────────────────────────────────────────── */}
-        <section aria-label="Write the post" className="border-b lg:w-[55%] lg:overflow-y-auto lg:border-r lg:border-b-0">
+        <section aria-label="Write the post" className="relative border-b lg:w-[55%] lg:overflow-x-hidden lg:overflow-y-auto lg:border-r lg:border-b-0">
           <div className="mx-auto flex w-full max-w-3xl flex-col gap-8 px-4 py-8 sm:px-6">
             <div className="flex flex-col gap-4">
               <div className="flex flex-wrap items-start justify-between gap-4">
@@ -780,11 +823,18 @@ export function PostStudioPage() {
 
             {/* Channels: live length per platform; tap one to give it its own wording */}
             <Section id="channels-h" title="Channels" aside="Tap a channel to give it its own wording">
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div className={cn("grid grid-cols-1 gap-3", CHANNELS.length > 3 ? "sm:grid-cols-2" : "sm:grid-cols-3")}>
                 {CHANNELS.map((pl) => {
                   const len = lengthOn(pl);
                   const limit = CHAR_LIMIT[pl]!;
-                  const state = pl === "instagram" && !firstImage && p ? { tone: "near" as const, label: "Needs a photo" } : limitState(len, limit);
+                  const state =
+                    pl === "instagram" && igNotice && p
+                      ? { tone: "near" as const, label: igNotice.label }
+                      : (pl === "facebook" && facebookMediaNotice(media)) || (pl === "x" && xMediaNotice(media))
+                        ? { tone: "near" as const, label: "Check media" }
+                        : formatOf(pl) === "story"
+                          ? { tone: "ok" as const, label: "No caption" }
+                          : limitState(len, limit);
                   const selected = tab === pl;
                   return (
                     <button
@@ -815,12 +865,13 @@ export function PostStudioPage() {
                           {len.toLocaleString()}
                           <span className="text-muted-foreground">/ {limit >= 10_000 ? `${Math.round(limit / 1000)}k` : limit.toLocaleString()}</span>
                         </span>
-                        <span className="text-muted-foreground">{form.targets[pl] ? "Own text" : "Shared"}</span>
+                        <span className="text-muted-foreground">{formatOf(pl) === "story" ? "Story" : `${formatOf(pl) === "reel" ? "Reel · " : ""}${hasOwnText(form.targets[pl]) ? "Own text" : "Shared"}`}</span>
                       </span>
                     </button>
                   );
                 })}
               </div>
+              <InstagramFormatPicker value={igFormat} notice={p ? igNotice : undefined} disabled={!editable} onChange={setInstagramFormat} />
             </Section>
 
             {tab === "all" ? (
@@ -847,13 +898,13 @@ export function PostStudioPage() {
                       )}
                       {aiShown && (
                         <span className="flex items-center gap-1">
-                          {aiUsedUp && <span className="sr-only">This month’s AI writing allowance is used up.</span>}
+                          {aiBlocked && <span className="sr-only">{aiBlocked}.</span>}
                           <Button
                             variant="ghost"
                             size="sm"
                             className="text-secondary-foreground"
                             disabled={!editable || aiUsedUp || !brand}
-                            title={aiUsedUp ? "This month’s AI writing allowance is used up" : undefined}
+                            title={aiBlocked}
                             onClick={() => setAiWriteOpen(true)}
                           >
                             <Sparkles aria-hidden="true" /> Write with AI
@@ -919,13 +970,14 @@ export function PostStudioPage() {
                     <span className="block text-[13px] text-muted-foreground">Off: {platformName(tab)} gets the shared text.</span>
                   </span>
                   <Switch
-                    checked={!!override}
+                    checked={hasOwnText(override)}
                     disabled={!editable}
-                    onCheckedChange={(on) => setOverride(tab, on ? { caption: form.caption, hashtags: form.hashtags } : undefined)}
+                    onCheckedChange={(on) => setOwnText(tab, on)}
                     aria-label={`Use different text for ${platformName(tab)}`}
                   />
                 </div>
-                {override && (
+                {formatOf(tab) === "story" && <p className="m-0 text-[13px] text-muted-foreground">Stories have no caption, so these words aren’t posted.</p>}
+                {override && hasOwnText(override) && (
                   <>
                     <div className="flex flex-col gap-1.5">
                       <Label htmlFor="o-caption">{platformName(tab)} caption</Label>
@@ -1003,7 +1055,7 @@ export function PostStudioPage() {
 
         {/* ── Preview, publishing, approval record ──────────────── */}
         {/* An approved post's next step is scheduling: on narrow screens this column comes first. */}
-        <section aria-label="Preview and approval" className={cn("bg-surface-subtle lg:w-[45%] lg:overflow-y-auto", showPublish && "max-lg:order-first")}>
+        <section aria-label="Preview and approval" className={cn("relative bg-surface-subtle lg:w-[45%] lg:overflow-x-hidden lg:overflow-y-auto", showPublish && "max-lg:order-first")}>
           <div className="mx-auto flex w-full max-w-xl flex-col gap-8 px-4 py-8 sm:px-6">
             {publishPanel}
 
@@ -1051,6 +1103,8 @@ export function PostStudioPage() {
                 brandStyle={brandStyle(brand)}
                 imageUrl={firstImage}
                 imageUrls={imageUrls}
+                media={media}
+                format={formatOf(previewPlatform)}
                 linkedinNotice={linkedinNotice}
                 {...shown(previewPlatform)}
               />
@@ -1070,7 +1124,7 @@ export function PostStudioPage() {
       <TemplateFillDialog key={filling?.id ?? "none"} template={filling} brand={brand} onClose={() => setFilling(null)} onUse={applyTemplate} />
       {aiShown && (
         <>
-          <AIWriteDialog open={aiWriteOpen} brand={brand} onClose={() => setAiWriteOpen(false)} onUse={applyAI} />
+          <AIWriteDialog open={aiWriteOpen} brand={brand} photos={aiPhotos} onClose={() => setAiWriteOpen(false)} onUse={applyAI} />
           <AIRewriteDialog style={rewriteStyle} brand={brand} caption={form.caption} hashtags={form.hashtags} cta={form.cta} onClose={() => setRewriteStyle(null)} onUse={applyAI} />
           <AIHashtagsDialog open={aiTagsOpen} brand={brand} caption={form.caption} current={form.hashtags} onClose={() => setAiTagsOpen(false)} onUse={applyAI} />
         </>
@@ -1212,11 +1266,11 @@ function MediaSection({
   };
   const onError = (e: unknown) => toast.error(e instanceof ApiError ? e.message : "Something went wrong.");
 
-  // Adding or removing a photo changes what was approved: the server moves an
-  // approved or scheduled post back to draft (and cancels its schedule).
+  // Adding, removing or moving a photo changes what was approved: the server moves
+  // an approved, scheduled or failed post back to draft (and cancels its schedule).
   // Ask first, exactly like saving a text change does.
-  const resetsApproval = post?.status === "approved" || post?.status === "scheduled";
-  const [pending, setPending] = useState<{ kind: "add"; file: File } | { kind: "remove"; id: string } | null>(null);
+  const resetsApproval = !!post && NEEDS_REAPPROVAL.includes(post.status);
+  const [pending, setPending] = useState<{ kind: "add"; file: File } | { kind: "remove"; id: string } | { kind: "move"; ids: string[] } | null>(null);
   const afterChange = (done: string, postId: string | undefined) => {
     toast.success(resetsApproval ? `${done} It needs approval again.` : done);
     refresh(postId);
@@ -1258,11 +1312,12 @@ function MediaSection({
   function confirmPending() {
     if (pending?.kind === "add") upload.mutate(pending.file);
     else if (pending?.kind === "remove") removeMedia.mutate(pending.id);
+    else if (pending?.kind === "move") reorder.mutate(pending.ids);
     setPending(null);
   }
   const reorder = useMutation({
     mutationFn: (ids: string[]) => api(`/media/reorder`, { method: "PATCH", body: { post_id: post!.id, media_ids: ids } }),
-    onSuccess: () => refresh(post?.id),
+    onSuccess: () => (resetsApproval ? afterChange("Order changed.", post?.id) : refresh(post?.id)),
     onError,
   });
 
@@ -1270,7 +1325,8 @@ function MediaSection({
     const ids = media.map((m) => m.id);
     const [moved] = ids.splice(index, 1);
     ids.splice(index + delta, 0, moved!);
-    reorder.mutate(ids);
+    if (resetsApproval) setPending({ kind: "move", ids });
+    else reorder.mutate(ids);
   }
 
   return (
@@ -1283,7 +1339,16 @@ function MediaSection({
             ) : (
               <SafeImage retry src={m.media_url} alt={m.alt_text ?? ""} className="aspect-square w-full object-cover" />
             )}
-            <span className="absolute top-2 left-2 rounded-md bg-black/70 px-1.5 font-mono text-[11px] text-white">{i + 1}</span>
+            <span className="absolute top-2 left-2 rounded-md bg-black/70 px-1.5 font-mono text-[11px] text-white">
+              {i + 1}
+              {i === 0 && media.length > 1 && " · Cover"}
+            </span>
+            {m.duration_seconds != null && (
+              <span className="num absolute top-2 right-2 rounded-md bg-black/70 px-1.5 font-mono text-[11px] text-white">
+                <span className="sr-only">Length </span>
+                {formatDuration(m.duration_seconds)}
+              </span>
+            )}
             {editable && (
               <div className="flex justify-center gap-1 border-t p-1">
                 <Button variant="ghost" size="icon" className="size-8" aria-label="Move earlier" disabled={i === 0 || reorder.isPending} onClick={() => move(i, -1)}>
@@ -1329,22 +1394,22 @@ function MediaSection({
         {videoOff
           ? "JPG, PNG, WEBP or GIF up to 25 MB (videos aren’t in your plan). "
           : "JPG, PNG, WEBP or GIF up to 25 MB; MP4, MOV or WEBM up to 100 MB. "}
-        Location data is removed from photos. Instagram uses the first photo. LinkedIn shows every photo (JPG, PNG or GIF)
-        {videoOff ? "." : " but not video yet."}
+        Location data is removed from photos. Several files go to Instagram as a carousel, in this order. LinkedIn shows every photo (JPG, PNG or
+        GIF){videoOff ? "" : " but not video yet"}. Facebook takes up to 10 photos, or one video on its own.
       </p>
       {post && (
         <AlertDialog open={pending !== null} onOpenChange={(open) => !open && setPending(null)}>
           <AlertDialogContent>
             <AlertDialogHeader>
-              <AlertDialogTitle>{pending?.kind === "add" ? "Add this photo" : "Remove this photo"} and send back for approval?</AlertDialogTitle>
+              <AlertDialogTitle>{pending?.kind === "add" ? "Add this file" : pending?.kind === "move" ? "Change the order" : "Remove this file"} and send back for approval?</AlertDialogTitle>
               <AlertDialogDescription>
-                This post is {post.status === "scheduled" ? "scheduled" : "approved"}. Changing its photos moves it back to draft
+                {post.status === "failed" ? "This version was approved." : `This post is ${post.status}.`} Changing its photos or their order moves it back to draft
                 {post.status === "scheduled" ? " and cancels the schedule" : ""}. Someone will need to approve it again.
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
               <AlertDialogCancel>Keep it as it is</AlertDialogCancel>
-              <AlertDialogAction onClick={confirmPending}>{pending?.kind === "add" ? "Add anyway" : "Remove anyway"}</AlertDialogAction>
+              <AlertDialogAction onClick={confirmPending}>{pending?.kind === "add" ? "Add anyway" : pending?.kind === "move" ? "Change anyway" : "Remove anyway"}</AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>

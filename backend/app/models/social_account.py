@@ -61,6 +61,7 @@ class PublishJob(Base):
     celery_task_id = Column(String(255), nullable=True)  # NULL = not yet dispatched by the Beat scan
     status = Column(pg_enum(JobStatus, "job_status"), nullable=False, default=JobStatus.QUEUED, index=True)
     result = Column(JSONB, nullable=True)  # filtered: platform_post_id, url, published_at
+    publish_progress = Column(JSONB, nullable=True)  # half-finished publish (Instagram container ids); never shown
     error_message = Column(Text, nullable=True)
     attempt_number = Column(Integer, nullable=False, default=0)
     scheduled_for = Column(DateTime(timezone=True), nullable=True, index=True)

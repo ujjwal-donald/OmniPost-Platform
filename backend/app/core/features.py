@@ -39,6 +39,8 @@ FEATURES: tuple[FeatureDef, ...] = (
                "Connect Instagram business accounts and publish to them.", _BOOL, "Publishing"),
     FeatureDef("linkedin_publishing", "LinkedIn publishing",
                "Connect LinkedIn profiles and pages and publish to them.", _BOOL, "Publishing"),
+    FeatureDef("x_publishing", "X publishing",
+               "Connect X (Twitter) accounts and publish to them. X charges for every post.", _BOOL, "Publishing"),
     FeatureDef("scheduling", "Scheduling and calendar",
                "Schedule posts for a later time and see them on the calendar.", _BOOL, "Publishing"),
     FeatureDef("max_social_accounts", "Connected social accounts",
@@ -74,6 +76,9 @@ FEATURES: tuple[FeatureDef, ...] = (
                "How many people can belong to the workspace.", _LIMIT, "Workspace"),
     FeatureDef("usage_export", "Usage export",
                "Download the workspace's usage as a file.", _BOOL, "Workspace"),
+    # ── Reports (0017) ────────────────────────────────────────────────
+    FeatureDef("branded_reports", "Monthly brand reports",
+               "A monthly report for each brand, with the agency's logo, to print or save as PDF.", _BOOL, "Reports"),
     # ── Media ─────────────────────────────────────────────────────────
     FeatureDef("video_uploads", "Video uploads",
                "Attach videos to posts (images are always allowed).", _BOOL, "Media"),

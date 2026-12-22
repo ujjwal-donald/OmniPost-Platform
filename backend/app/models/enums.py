@@ -142,6 +142,7 @@ class SocialPlatform(str, enum.Enum):
     FACEBOOK = "facebook"
     INSTAGRAM = "instagram"
     LINKEDIN = "linkedin"
+    X = "x"
 
 
 class MediaType(str, enum.Enum):

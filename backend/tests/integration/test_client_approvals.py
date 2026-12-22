@@ -142,6 +142,38 @@ def test_assigned_manager_and_on_behalf_record(api):
     assert not any(n["type"] == "manager_approved" for n in notes(api, t.amit, t.ws))  # never the actor
 
 
+def test_the_owner_may_approve_their_own_post_and_it_is_marked_self_approved(api, db_exec):
+    t = team(api)
+    # A team: self-approval switched off when the others joined.
+    assert api.get(f"{API}/workspaces/{t.ws}", headers=t.owner.headers).json()["allow_self_approval"] is False
+
+    # A manager still can't approve their own post.
+    managers = draft(api, t.priya, t.brand_id)
+    assert submit(api, t.priya, managers).status_code == 200
+    r = api.post(f"{API}/posts/{managers}/approve", headers=t.priya.headers)
+    assert r.status_code == 403 and "a post you created" in r.json()["detail"]
+
+    # The owner can, and every record says no second person checked it.
+    owners = draft(api, t.owner, t.brand_id)
+    assert submit(api, t.owner, owners).status_code == 200
+    assert api.post(f"{API}/posts/{owners}/approve", headers=t.owner.headers).status_code == 200
+    approved = next(h for h in history(api, t.owner, owners) if h["action"] == "approved")
+    assert approved["user_id"] == t.owner.user_id
+    cert = api.get(f"{API}/posts/{owners}/certificate", headers=t.owner.headers).json()
+    assert cert["approval"]["approver"]["self_approved"] is True
+    assert cert["approval"]["approver"]["role"] == "owner"
+    assert api.get(f"{API}/public/certificates/{cert['id']}").json()["self_approved"] is True
+    audit = db_exec("SELECT changes FROM audit_events WHERE entity_type = 'Post' AND entity_id = :p "
+                    "AND action = 'APPROVE'", p=owners).scalar_one()
+    assert audit["after"]["self_approved"] is True
+
+    # Someone else approving is not self-approval.
+    assert api.post(f"{API}/posts/{managers}/approve", headers=t.amit.headers).status_code == 200
+    cert = api.get(f"{API}/posts/{managers}/certificate", headers=t.owner.headers).json()
+    assert cert["approval"]["approver"]["self_approved"] is False
+    assert api.get(f"{API}/public/certificates/{cert['id']}").json()["self_approved"] is False
+
+
 def test_assignee_validation_and_reassign(api):
     t = team(api)
     other = register(api, "Outsider")

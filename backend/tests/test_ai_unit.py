@@ -144,6 +144,106 @@ def test_practice_writer_answers_in_the_same_shapes():
         ["Fresh", "Coffee", "Daily"]
 
 
+def test_practice_writer_says_how_many_photos_it_was_given():
+    from app.services.ai.images import AIImage
+    from app.services.ai.practice import PracticeProvider
+
+    photo = AIImage(media_type="image/jpeg", data=b"x", width=56, height=28)   # 2 visual tokens
+    result = asyncio.run(PracticeProvider().generate(
+        model="x", system="s", prompt=prompts.write_prompt("", 2), output=prompts.CaptionOptions,
+        max_tokens=1, effort="low", images=[photo, photo]))
+    assert result.data.options[0].caption == "[Practice option 1] A post about your 2 photos."
+    assert result.data.options[0].hashtags == ["Photo", "Practice"]
+    with_brief = asyncio.run(PracticeProvider().generate(
+        model="x", system="s", prompt=prompts.write_prompt("New stock", 1), output=prompts.CaptionOptions,
+        max_tokens=1, effort="low", images=[photo]))
+    assert with_brief.data.options[0].caption == "[Practice option 1] A post about your 1 photo. New stock"
+
+
+# ── Photos ─────────────────────────────────────────────────────────────
+def picture(size, mode="RGB", fmt="JPEG") -> bytes:
+    import io
+
+    from PIL import Image
+
+    buf = io.BytesIO()
+    Image.new(mode, size, (200, 40, 40, 0) if mode == "RGBA" else (200, 40, 40)).save(buf, format=fmt)
+    return buf.getvalue()
+
+
+def test_a_photo_is_shrunk_and_costed_like_the_provider_does():
+    from app.services.ai.images import AI_IMAGE_MAX_EDGE, prepare
+
+    image = prepare(picture((1600, 1067)))
+    assert (image.width, image.height) == (AI_IMAGE_MAX_EDGE, 854)
+    assert image.tokens == 46 * 31 and image.media_type == "image/jpeg"
+    small = prepare(picture((400, 300)))
+    assert (small.width, small.height, small.tokens) == (400, 300, 15 * 11)   # never enlarged
+
+
+def test_a_transparent_png_goes_out_as_a_jpeg_on_white():
+    import io
+
+    from PIL import Image
+
+    from app.services.ai.images import prepare
+
+    image = prepare(picture((100, 100), mode="RGBA", fmt="PNG"))
+    sent = Image.open(io.BytesIO(image.data))
+    assert sent.format == "JPEG" and sent.mode == "RGB"
+    assert sent.getpixel((50, 50))[0] > 240     # the see-through part became white, not black
+
+
+def test_photos_go_before_the_task_and_are_numbered_when_there_are_several():
+    from app.services.ai.images import AIImage
+    from app.services.ai.provider import user_content
+
+    photo = AIImage(media_type="image/jpeg", data=b"abc", width=28, height=28)
+    assert user_content("task", []) == "task"
+    one = user_content("task", [photo])
+    assert [b["type"] for b in one] == ["image", "text"]
+    assert one[0]["source"] == {"type": "base64", "media_type": "image/jpeg", "data": "YWJj"}
+    two = user_content("task", [photo, photo])
+    assert [b.get("text") for b in two] == ["Photo 1:", None, "Photo 2:", None, "task"]
+
+
+def test_the_provider_sends_the_photos():
+    from app.services.ai.images import AIImage
+
+    messages = FakeMessages(reply())
+    photo = AIImage(media_type="image/jpeg", data=b"abc", width=28, height=28)
+    asyncio.run(provider_with(messages).generate(model="m", system="s", prompt="p", output=prompts.HashtagSuggestion,
+                                                 max_tokens=100, effort="low", images=[photo]))
+    content = messages.calls[0]["messages"][0]["content"]
+    assert content[0]["type"] == "image" and content[-1] == {"type": "text", "text": "p"}
+
+
+def test_the_photo_prompt_sets_the_rules_and_keeps_the_brief_as_material():
+    only = prompts.write_prompt("", 1)
+    assert "photo above is" in only and "no brief" in only and "<brief>" not in only
+    assert "Never name a person" in only and "price board" in only
+    both = prompts.write_prompt("20% off till Sunday", 3)
+    assert "3 photos above are" in both and "<brief>\n20% off till Sunday\n</brief>" in both
+    assert "Photo rules" not in prompts.write_prompt("Diwali offer")
+    assert "text that appears in a photo" in prompts.system_prompt(brand(), [])
+
+
+def test_the_request_needs_words_or_photos_and_at_most_four_photos():
+    from uuid import uuid4
+
+    from pydantic import ValidationError
+
+    from app.schemas.ai import AIWriteRequest
+
+    photo = uuid4()
+    assert AIWriteRequest(media_ids=[photo, photo]).media_ids == [photo]       # a repeat is dropped
+    assert AIWriteRequest(brief="  Hi ").brief == "Hi"
+    with pytest.raises(ValidationError, match="pick a photo"):
+        AIWriteRequest(brief="   ")
+    with pytest.raises(ValidationError):
+        AIWriteRequest(media_ids=[uuid4() for _ in range(5)])
+
+
 def test_practice_mode_is_refused_in_production():
     from pydantic import ValidationError
 

@@ -101,6 +101,13 @@ async def contact_candidates(db, brand: Brand) -> list[BrandContact]:
     )).all())
 
 
+def may_approve_own(workspace: Workspace, user_id: UUID) -> bool:
+    """May the author approve their own post? Where the workspace allows it
+    (a one-person business), and always the workspace owner. Either way it
+    is recorded as self-approved: no second person checked it."""
+    return bool(workspace.allow_self_approval) or workspace.owner_id == user_id
+
+
 def _self_excluded(workspace: Workspace, author_id: UUID) -> UUID | None:
     return None if workspace.allow_self_approval else author_id
 

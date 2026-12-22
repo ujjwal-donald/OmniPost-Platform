@@ -232,7 +232,8 @@ class PublicDecideRequest(PublicTokenRequest):
 
 class PublicPlatformPreview(BaseModel):
     platform: str
-    text: str
+    format: str = "feed"       # feed | reel | story
+    text: str                  # empty for a Story: it has no caption
     character_count: int
 
 

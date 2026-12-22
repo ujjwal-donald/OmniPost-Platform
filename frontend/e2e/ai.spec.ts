@@ -65,6 +65,48 @@ test("write, rewrite and hashtags go into the editor; the saved post is AI-assis
   }
 });
 
+// A 1x1 PNG: enough for the server to read, shrink and send.
+const PIXEL = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC", "base64");
+
+test("write with AI from the post's photo, with no brief", async ({ page, request }) => {
+  test.skip(test.info().project.name !== "chrome", "Turns AI on for the whole test platform: runs in chrome only.");
+  const errors = watchErrors(page);
+  const a = await newAccount(request, "Pia Photos");
+  const { brandId, postId } = await newBrandAndPost(request, a);
+  const upload = await request.post("/api/v1/media/upload", {
+    headers: { Authorization: `Bearer ${a.token}` },
+    multipart: { post_id: postId, file: { name: "shop.png", mimeType: "image/png", buffer: PIXEL } },
+  });
+  expect(upload.status()).toBe(201);
+  for (const key of AI) {
+    setGlobalFeature(key, "on");
+    setFeature(a.workspaceId, key, "on");
+  }
+  try {
+    await signIn(page, a);
+    await open(page, `/posts/${postId}?brand=${brandId}`);
+    await page.getByRole("button", { name: "Write with AI" }).click();
+    const write = page.getByRole("dialog", { name: "Write with AI" });
+    // The photo is ticked already, so no words are needed.
+    const photo = write.getByRole("button", { name: "Photo 1" });
+    await expect(photo).toHaveAttribute("aria-pressed", "true");
+    await expect(write.getByText(/text and photos you give here are sent/)).toBeVisible();
+    await write.getByRole("button", { name: "Write three options" }).click();
+    await expect(write.getByText("[Practice option 1] A post about your 1 photo.")).toBeVisible();
+    const axe = await new AxeBuilder({ page }).include('[role="dialog"]').withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]).analyze();
+    expect(axe.violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => v.id), "accessibility").toEqual([]);
+
+    // Untick it: now it needs words again.
+    await photo.click();
+    await expect(write.getByRole("button", { name: "Write three more" })).toBeDisabled();
+    await write.getByLabel("Anything to add? (optional)").fill("Fresh bread");
+    await expect(write.getByRole("button", { name: "Write three more" })).toBeEnabled();
+    expect(errors, "script errors").toEqual([]);
+  } finally {
+    for (const key of AI) setGlobalFeature(key, "off");
+  }
+});
+
 test("staff see a workspace's AI use in numbers, never its text", async ({ page, request }) => {
   test.skip(test.info().project.name !== "chrome", "Turns AI on for the whole test platform: runs in chrome only.");
   const errors = watchErrors(page);
@@ -107,6 +149,73 @@ test("staff see a workspace's AI use in numbers, never its text", async ({ page,
     // The report for every workspace shows the same figure.
     await open(page, "/admin/usage");
     await expect(page.getByRole("row").filter({ hasText: name })).toContainText(`${tokens} (${share})`);
+    expect(errors, "script errors").toEqual([]);
+  } finally {
+    for (const key of AI) setGlobalFeature(key, "off");
+  }
+});
+
+test("owners set a person's AI limit; the person's own use shows and stops at it", async ({ page, request }) => {
+  test.skip(test.info().project.name !== "chrome", "Turns AI on for the whole test platform: runs in chrome only.");
+  const errors = watchErrors(page);
+  const owner = await newAccount(request, "Olga Owner");
+  const teammate = await newAccount(request, "Tariq Team");
+  const { brandId } = await newBrandAndPost(request, owner);
+  const added = await request.post(`/api/v1/workspaces/${owner.workspaceId}/members`, {
+    headers: { Authorization: `Bearer ${owner.token}` }, data: { email: teammate.email, role: "member" },
+  });
+  expect(added.status(), await added.text()).toBe(200);
+  for (const key of AI) {
+    setGlobalFeature(key, "on");
+    setFeature(owner.workspaceId, key, "on");
+  }
+  try {
+    await signIn(page, owner);
+    await open(page, "/settings#team");
+    const team = page.locator("#team");
+    await expect(team.getByText("AI this month:").first()).toBeVisible();
+
+    // The teammate: their own monthly limit.
+    await team.getByRole("button", { name: "Set the AI limit for Tariq Team" }).click();
+    const dialog = page.getByRole("dialog", { name: "AI limit for Tariq Team" });
+    await dialog.getByLabel("AI writing for this person").click();
+    await page.getByRole("option", { name: "Their own monthly limit" }).click();
+    await dialog.getByLabel("Tokens a month").fill("5000");
+    await expect(dialog.getByText("Use at least 10,000 tokens.")).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "Save limit" })).toBeDisabled();
+    await dialog.getByLabel("Tokens a month").fill("20000");
+    await dialog.getByRole("button", { name: "Save limit" }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(team.locator("li").filter({ hasText: "Tariq Team" })).toContainText("Limit 20,000 tokens a month");
+    const theirs = await (await request.get(`/api/v1/workspaces/${owner.workspaceId}/ai/allowance`, {
+      headers: { Authorization: `Bearer ${teammate.token}` },
+    })).json();
+    expect(theirs.my_limit_tokens).toBe(20000);
+
+    // The owner's own limit shows in the AI window as their own use.
+    await team.getByRole("button", { name: "Set the AI limit for Olga Owner" }).click();
+    const mine = page.getByRole("dialog", { name: "AI limit for Olga Owner" });
+    await mine.getByLabel("AI writing for this person").click();
+    await page.getByRole("option", { name: "Their own monthly limit" }).click();
+    await mine.getByLabel("Tokens a month").fill("50000");
+    await mine.getByRole("button", { name: "Save limit" }).click();
+    await expect(mine).toHaveCount(0);
+    await open(page, `/posts/new?brand=${brandId}`);
+    await page.getByRole("button", { name: "Write with AI" }).click();
+    const write = page.getByRole("dialog", { name: "Write with AI" });
+    await expect(write.getByRole("progressbar", { name: "Your AI use this month" })).toBeVisible();
+    await page.keyboard.press("Escape");
+
+    // Switched off for the owner: the buttons stay, disabled, with the reason.
+    await open(page, "/settings#team");
+    await team.getByRole("button", { name: "Set the AI limit for Olga Owner" }).click();
+    await mine.getByLabel("AI writing for this person").click();
+    await page.getByRole("option", { name: "No AI writing" }).click();
+    await mine.getByRole("button", { name: "Save limit" }).click();
+    await expect(team.locator("li").filter({ hasText: "Olga Owner" })).toContainText("AI writing off");
+    await open(page, `/posts/new?brand=${brandId}`);
+    await expect(page.getByRole("button", { name: "Write with AI" })).toBeDisabled();
+    await expect(page.getByText("AI writing is switched off for you in this workspace.")).toBeAttached();
     expect(errors, "script errors").toEqual([]);
   } finally {
     for (const key of AI) setGlobalFeature(key, "off");

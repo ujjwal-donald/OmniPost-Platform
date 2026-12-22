@@ -2,8 +2,10 @@
 
 Invariants enforced here (and re-verified in the worker):
 - Tenancy: every access goes through get_post_access / get_brand_access.
-- Approval: pending-only, admin/owner role, approver != creator, and the
-  submitted hash is VERIFIED — never recomputed-and-blessed.
+- Approval: pending-only, admin/owner role, approver != creator (unless the
+  workspace allows self-approval, or the approver is the workspace owner;
+  both are recorded as self-approved), and the submitted hash is VERIFIED —
+  never recomputed-and-blessed.
 - Immutability: publishing/published posts cannot be edited.
 - Pending posts cannot be edited either: what the approver reads must be
   what gets approved. Withdraw (or get a rejection) first.
@@ -24,11 +26,11 @@ from app.core.dependencies import (
     get_post_access, get_post_membership, get_workspace_member,
 )
 from app.core.rate_limit import workspace_rate_limit
-from app.core.security import compute_content_hash, post_content_hash, resolve_platform_content
+from app.core.security import compute_content_hash, content_matches, post_content_hash, resolve_platform_format
 from app.db.session import get_db
 from app.models import (
     ApprovalAction, ApprovalLog, AuditAction, Brand, JobStatus, NotificationType, OperationType,
-    Post, PostStatus, PublishJob, SocialAccount, UsageLog, User, Workspace,
+    Post, PostStatus, PublishJob, SocialAccount, SocialPlatform, UsageLog, User, Workspace,
 )
 from app.schemas.schemas import (
     AccountValidation, ApprovalLogResponse, HomeResponse, JobResponse, MessageResponse, PostCreate,
@@ -48,7 +50,7 @@ from app.services.features import (
     require_feature, resolve_features,
 )
 from app.services.publishing.base import MediaItem
-from app.services.publishing.factory import get_adapter
+from app.services.publishing.factory import get_adapter, published_text
 from app.services.storage import delete_unreferenced_files, display_key, get_storage, stored_keys
 from app.core.constants import PLATFORM_CHAR_LIMITS
 
@@ -85,6 +87,9 @@ def media_schema(m) -> PostMediaResponse:
         media_type=m.media_type.value,
         sort_order=m.sort_order,
         alt_text=m.alt_text,
+        width=(m.meta or {}).get("width"),
+        height=(m.meta or {}).get("height"),
+        duration_seconds=(m.meta or {}).get("duration_seconds"),
     )
 
 
@@ -303,13 +308,14 @@ async def update_post(post_id: UUID, req: PostUpdate, request: Request,
     assert_editable(post)
 
     prev_status = post.status
+    old_hash = current_hash(post)
     changed = req.model_dump(exclude_unset=True)
     ai_generation_ids = changed.pop("ai_generation_ids", None)
     for field, value in changed.items():
         setattr(post, field, value)
 
     new_hash = current_hash(post)
-    if new_hash != post.content_hash:
+    if new_hash != old_hash:
         post.content_hash = new_hash
         post.version_number += 1
 
@@ -500,10 +506,12 @@ async def approve_post(post_id: UUID, request: Request,
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
                             detail="Only workspace owners and admins can approve posts.")
     # Guard 3: separation of duties — per-workspace. A one-person business
-    # approves its own work; an agency switches this off.
-    if post.created_by == user.id:
+    # approves its own work; an agency switches this off. The owner may
+    # always approve their own post; the record says it was self-approved.
+    self_approved = post.created_by == user.id
+    if self_approved:
         workspace = await db.get(Workspace, member.workspace_id)
-        if workspace is None or not workspace.allow_self_approval:
+        if workspace is None or not reviewers.may_approve_own(workspace, user.id):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="You cannot approve a post you created. Another admin or the owner must review it.",
@@ -516,8 +524,8 @@ async def approve_post(post_id: UUID, request: Request,
         .where(ApprovalLog.post_id == post.id, ApprovalLog.action == ApprovalAction.SUBMITTED)
         .order_by(ApprovalLog.created_at.desc()).limit(1)
     )
-    live_hash = current_hash(post)
-    if submitted is None or submitted.content_hash_at_action != live_hash or live_hash != post.content_hash:
+    if submitted is None or submitted.content_hash_at_action != post.content_hash \
+            or not content_matches(post, post.content_hash):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Post content changed since submission. It must be resubmitted for approval.",
@@ -540,7 +548,7 @@ async def approve_post(post_id: UUID, request: Request,
         workspace_id=member.workspace_id, user_id=user.id, user_email=user.email,
         user_name=user.full_name, ip_address=client_ip(request),
         changes={"after": {"assigned_to": assignee.name, "approved_by": user.full_name,
-                           "acted_by_assignee": by_assignee}},
+                           "acted_by_assignee": by_assignee, "self_approved": self_approved}},
     )
     reviewers.notify(db, workspace_id=member.workspace_id, user_ids=[post.created_by, assignee.user_id],
                      type=NotificationType.MANAGER_APPROVED, post_id=post.id, actor_name=user.full_name,
@@ -629,10 +637,20 @@ async def _validated_accounts(post: Post, account_ids: list[UUID], db: AsyncSess
     return accounts
 
 
+def _several_x_accounts(accounts: list[SocialAccount]) -> bool:
+    """X's developer policy forbids the same post on more than one account."""
+    return sum(a.platform == SocialPlatform.X for a in accounts) > 1
+
+
+ONE_X_ACCOUNT = "X does not allow the same post on several accounts. Choose one X account."
+
+
 async def _require_platforms_in_plan(db: AsyncSession, workspace_id: UUID,
                                      accounts: list[SocialAccount]) -> None:
     """A new publish request needs each target platform in the plan. Jobs
     that are already queued are not re-checked — see services/features.py."""
+    if _several_x_accounts(accounts):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=ONE_X_ACCOUNT)
     keys = tuple(sorted({PLATFORM_FEATURE[a.platform] for a in accounts}))
     if keys:
         for value in (await resolve_features(db, workspace_id, keys)).values():
@@ -679,13 +697,16 @@ async def validate_for_accounts(post_id: UUID, req: ValidateRequest,
                                       tuple(sorted({PLATFORM_FEATURE[a.platform] for a in accounts})))
     for account in accounts:
         adapter = get_adapter(account.platform)
-        caption, hashtags, cta = resolve_platform_content(post, account.platform.value)
-        text = adapter.render_text(caption, hashtags, cta)
-        errors = adapter.validate_text(text) + adapter.validate_media(media_placeholders, media_items)
+        post_format = resolve_platform_format(post, account.platform.value)
+        text = published_text(post, account.platform.value)
+        errors = adapter.validate_text(text) if adapter.has_text(post_format) else []
+        errors += adapter.validate_media(media_placeholders, media_items, post_format)
+        if account.platform == SocialPlatform.X and _several_x_accounts(accounts):
+            errors.append(ONE_X_ACCOUNT)
         platform_feature = plan[PLATFORM_FEATURE[account.platform]]
         if not platform_feature.enabled:
             errors.append(feature_disabled_error(platform_feature).detail)
-        warnings = []
+        warnings = adapter.media_warnings(media_items, post_format)
         if not account.is_active:
             errors.append(f"'{account.account_name}' is disconnected. Reconnect it first.")
         elif account.needs_reauth:
@@ -695,7 +716,7 @@ async def validate_for_accounts(post_id: UUID, req: ValidateRequest,
         results.append(AccountValidation(
             social_account_id=account.id, platform=account.platform.value,
             account_name=account.account_name, ok=not errors, errors=errors, warnings=warnings,
-            rendered_text=text, character_count=len(text),
+            rendered_text=text, character_count=adapter.text_length(text),
             character_limit=PLATFORM_CHAR_LIMITS.get(account.platform.value, 0),
         ))
     return ValidateResponse(post_id=post.id, ok=all(r.ok for r in results), results=results)
@@ -845,7 +866,7 @@ async def retry_post(post_id: UUID, req: RetryRequest, request: Request,
         .where(ApprovalLog.post_id == post.id, ApprovalLog.action == ApprovalAction.APPROVED)
         .order_by(ApprovalLog.created_at.desc()).limit(1)
     )
-    if latest_approval is None or latest_approval.content_hash_at_action != current_hash(post):
+    if latest_approval is None or not content_matches(post, latest_approval.content_hash_at_action):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="This post changed after it was approved. Send it for approval again before posting.",

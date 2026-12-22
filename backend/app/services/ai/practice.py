@@ -28,8 +28,8 @@ def _words(text: str) -> list[str]:
 
 
 class PracticeProvider:
-    async def generate(self, *, model, system, prompt, output, max_tokens, effort) -> AIResult:
-        tokens = (len(system) + len(prompt)) // 4
+    async def generate(self, *, model, system, prompt, output, max_tokens, effort, images=()) -> AIResult:
+        tokens = (len(system) + len(prompt)) // 4 + sum(image.tokens for image in images)
         result = AIResult(outcome="ok", data=None, model=MODEL, input_tokens=tokens, output_tokens=60)
         if output is prompts.HashtagSuggestion:
             result.data = output(hashtags=(_words(_between(prompt, "caption")) or ["Practice"])[:6])
@@ -41,8 +41,15 @@ class PracticeProvider:
         else:
             brief = _between(prompt, "brief")
             tags = _words(brief)[:4] or ["Practice"]
+            if images:
+                # It can't see: it only says how many photos it was given.
+                seen = "1 photo" if len(images) == 1 else f"{len(images)} photos"
+                text = f"A post about your {seen}." + (f" {brief}" if brief else "")
+                tags = tags if brief else ["Photo", "Practice"]
+            else:
+                text = brief
             result.data = output(options=[
-                {"caption": f"[Practice option {i}] {brief}", "hashtags": tags, "cta": "Find out more"}
+                {"caption": f"[Practice option {i}] {text}", "hashtags": tags, "cta": "Find out more"}
                 for i in (1, 2, 3)
             ])
         return result

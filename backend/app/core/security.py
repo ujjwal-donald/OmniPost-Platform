@@ -119,9 +119,9 @@ def compute_content_hash(
     cta: str | None = None,
     platform_targets: dict | None = None,
 ) -> str:
-    """SHA-256 over EVERYTHING that reaches the platform: caption, sorted
-    media IDs, hashtags (in order), the call-to-action and any per-platform
-    overrides (canonical JSON, sorted keys).
+    """SHA-256 over EVERYTHING that reaches the platform: caption, media IDs
+    in posting order (a carousel's order and cover are content), hashtags (in order), the call-to-action and any per-platform
+    overrides, including the format (canonical JSON, sorted keys).
 
     Media IDs (not URLs): IDs are immutable, so the hash never changes
     because a URL was re-signed or a CDN domain rotated — only a real
@@ -131,7 +131,7 @@ def compute_content_hash(
     """
     parts = [
         caption or "",
-        "|".join(sorted(str(m) for m in media_ids)),
+        "|".join(str(m) for m in media_ids),
         "\x1f".join(str(h) for h in (hashtags or [])),
         cta or "",
         json.dumps(platform_targets or {}, sort_keys=True, separators=(",", ":"), ensure_ascii=False),
@@ -143,11 +143,31 @@ def post_content_hash(post) -> str:
     """The content hash of a Post ORM instance (media must be loaded)."""
     return compute_content_hash(
         post.caption or "",
-        [str(m.id) for m in post.media],
+        [str(m.id) for m in sorted(post.media, key=lambda m: m.sort_order)],
         post.hashtags or [],
         post.cta,
         post.platform_targets or {},
     )
+
+
+def content_matches(post, recorded_hash: str | None) -> bool:
+    """Is the post still exactly what `recorded_hash` was made from?
+
+    Until 2026-12-22 media IDs were hashed in ID order, whatever their posting
+    order. Approvals recorded that way stay valid for posts with several
+    files, instead of all needing approval again."""
+    if recorded_hash is None:
+        return False
+    if recorded_hash == post_content_hash(post):
+        return True
+    return len(post.media) > 1 and recorded_hash == compute_content_hash(
+        post.caption or "", sorted(str(m.id) for m in post.media),
+        post.hashtags or [], post.cta, post.platform_targets or {})
+
+
+def resolve_platform_format(post, platform: str) -> str:
+    """feed (the default), reel or story."""
+    return ((post.platform_targets or {}).get(platform) or {}).get("format") or "feed"
 
 
 def resolve_platform_content(post, platform: str) -> tuple[str, list[str], str | None]:

@@ -80,7 +80,7 @@ function looksLikeBrand(brandName: string | undefined, accountName: string): boo
 }
 
 // ── Turning check messages into a next step ────────────────────────────
-type FixTarget = "photos" | "caption";
+type FixTarget = "photos" | "caption" | "format";
 type Fix =
   | { kind: FixTarget; label: string }
   | { kind: "link"; label: string; to: string }
@@ -93,8 +93,6 @@ function explain(message: string, platform: string, tone: Note["tone"]): Note {
   const m = message.toLowerCase();
   if (m.includes("requires at least one image"))
     return { tone, text: `${name} needs a photo to post.`, fix: { kind: "photos", label: "Add a photo" } };
-  if (m.includes("single image per"))
-    return { tone, text: `${name} can post only one photo for now.`, fix: { kind: "photos", label: "Edit photos" } };
   if (m.includes("isn't included in your plan") || m.includes("isn’t included in your plan"))
     return { tone, text: `Your plan doesn’t include posting to ${name}.`, fix: { kind: "link", label: "See your plan", to: "/settings#plan" } };
   if (m.includes("temporarily unavailable"))
@@ -108,8 +106,18 @@ function explain(message: string, platform: string, tone: Note["tone"]): Note {
   const tooLong = message.match(/Text is ([\d,]+) characters; the \w+ limit is ([\d,]+)/i);
   if (tooLong)
     return { tone, text: `Too long for ${name}: ${tooLong[1]} of ${tooLong[2]} characters.`, fix: { kind: "caption", label: "Shorten the caption" } };
+  if (m.includes("choose reel as the instagram format"))
+    return { tone, text: "Instagram posts a single video as a Reel.", fix: { kind: "format", label: "Choose Reel" } };
+  if (m.includes("choose another instagram format"))
+    return { tone, text: message, fix: { kind: "format", label: "Change the format" } };
+  if (/^(a (reel|story video|carousel video) (must|can)|facebook (takes|accepts|posts can)|instagram (accepts mp4|doesn't accept gifs)|this photo is too)/.test(m))
+    return { tone, text: message, fix: { kind: "photos", label: "Edit photos and videos" } };
   if (m.includes("video posts are not supported yet"))
     return { tone, text: `${name} can’t post videos yet.`, fix: { kind: "photos", label: "Edit photos" } };
+  if (m.includes("same post on several accounts"))
+    return { tone, text: "X allows a post on one account only.", fix: { kind: "untick", label: "Leave this one out" } };
+  if (m.startsWith("x accepts jpg"))
+    return { tone, text: "X takes JPG, PNG or WEBP photos, not GIFs.", fix: { kind: "photos", label: "Edit photos" } };
   if (m.includes("accepts jpg, png or gif"))
     return { tone, text: `${name} takes JPG, PNG or GIF photos, not WEBP.`, fix: { kind: "photos", label: "Edit photos" } };
   return { tone, text: message };

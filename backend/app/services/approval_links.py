@@ -22,7 +22,7 @@ from sqlalchemy.orm import selectinload
 
 from app.config import settings
 from app.core.dependencies import APPROVER_ROLES
-from app.core.security import post_content_hash
+from app.core.security import content_matches
 from app.models import (
     ApprovalAction, ApprovalLink, ApprovalLog, AuditAction, Brand, BrandContact, Post, PostStatus,
     User, Workspace, WorkspaceMember, WorkspaceStatus,
@@ -257,8 +257,7 @@ async def check_usable(db, link: ApprovalLink, post: Post, now: datetime) -> Non
             raise LinkProblem("already_reviewed", 409, "This post has already been reviewed.", link)
         raise LinkProblem("changed", 409,
                           "The agency is updating this post. Ask them for the new link.", link)
-    live = post_content_hash(post)
-    if link.content_hash_at_share != live or post.content_hash != live:
+    if link.content_hash_at_share != post.content_hash or not content_matches(post, post.content_hash):
         raise LinkProblem("changed", 409,
                           "This post has changed since it was shared with you. Ask the agency for the new link.",
                           link)

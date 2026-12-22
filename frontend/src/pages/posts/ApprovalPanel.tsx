@@ -29,14 +29,16 @@ export function usePostHistory(postId: string | undefined) {
   });
 }
 
-function Entry({ log, who, currentHash }: { log: ApprovalLog; who: string; currentHash: string | null | undefined }) {
+function Entry({ log, who, currentHash, authorId }: { log: ApprovalLog; who: string; currentHash: string | null | undefined; authorId: string | null | undefined }) {
   const hash = log.content_hash_at_action;
+  // The author approved their own post: no second person checked it.
+  const selfApproved = !!log.user_id && log.user_id === authorId;
   // "on Priya's behalf": someone other than the assigned reviewer decided (D3).
   const onBehalf = log.acted_by_assignee === false && log.assigned_name ? ` on ${log.assigned_name}’s behalf` : "";
   const to = log.assigned_name ? ` to ${log.assigned_name}` : "";
   const look = {
     submitted: { icon: FileCheck, ring: "border-primary/40 bg-info-soft text-info", text: `${who} sent it for approval${to}` },
-    approved: { icon: ShieldCheck, ring: "border-success-border bg-success-soft text-success", text: `${who} approved it${onBehalf}` },
+    approved: { icon: ShieldCheck, ring: "border-success-border bg-success-soft text-success", text: selfApproved ? `${who} approved their own post (self-approved)` : `${who} approved it${onBehalf}` },
     rejected: { icon: Undo2, ring: "border-warning-border bg-warning-soft text-warning", text: `${who} asked for changes${onBehalf}` },
     invalidated: { icon: Undo2, ring: "border-dashed bg-surface-subtle text-muted-foreground", text: "Back to draft after an edit" },
     reassigned: {
@@ -159,7 +161,7 @@ export function ApprovalRecord({
     ...logs.map((log) => ({
       at: log.created_at,
       order: ACTION_ORDER[log.action] ?? 3,
-      node: <Entry key={log.id} log={log} who={nameOf(log)} currentHash={post.content_hash} />,
+      node: <Entry key={log.id} log={log} who={nameOf(log)} currentHash={post.content_hash} authorId={post.created_by} />,
     })),
     ...(reminders.data ?? []).map((r) => ({ at: r.created_at, order: 1, node: <ReminderEntry key={r.id} r={r} /> })),
   ].sort((a, b) => a.at.localeCompare(b.at) || a.order - b.order);

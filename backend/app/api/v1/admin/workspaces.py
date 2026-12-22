@@ -29,6 +29,7 @@ from app.schemas.admin import (
 )
 from app.schemas.schemas import MessageResponse
 from app.services import accounts
+from app.services.ai.captions import people_usage
 from app.services.approval_stats import approval_stats
 from app.services.features import resolve_features
 
@@ -234,13 +235,16 @@ async def list_members(workspace_id: UUID, db: AsyncSession = Depends(get_admin_
     await workspace_or_404(db, workspace_id)
     rows = await db.execute(
         select(User.id, User.email, User.full_name, User.is_active,
-               WorkspaceMember.role, WorkspaceMember.joined_at)
+               WorkspaceMember.role, WorkspaceMember.joined_at, WorkspaceMember.ai_tokens_per_month)
         .join(User, User.id == WorkspaceMember.user_id)
         .where(WorkspaceMember.workspace_id == workspace_id)
         .order_by(WorkspaceMember.joined_at.asc())
     )
+    ai = await people_usage(db, workspace_id)
     return [AdminMember(user_id=r.id, email=r.email, full_name=r.full_name, is_active=r.is_active,
-                        role=r.role.value, joined_at=r.joined_at) for r in rows.all()]
+                        role=r.role.value, joined_at=r.joined_at, ai_limit_tokens=r.ai_tokens_per_month,
+                        ai_tokens_this_month=ai[r.id].tokens_used if r.id in ai else 0)
+            for r in rows.all()]
 
 
 @router.get("/{workspace_id}/invitations", response_model=list[AdminInvitation])

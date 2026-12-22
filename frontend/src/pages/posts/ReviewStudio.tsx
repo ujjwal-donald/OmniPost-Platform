@@ -8,7 +8,7 @@ import { SafeImage } from "@/components/SafeImage";
 import { Tile } from "@/components/Tile";
 import { Button } from "@/components/ui/button";
 import type { Post, SocialAccount } from "@/lib/api";
-import { formatDateTime, platformName, type Platform } from "@/lib/format";
+import { channelName, formatDateTime, mediaCountLabel, platformName, type Platform, type PostFormat } from "@/lib/format";
 import { useWorkspacePosts, type ApprovalLog } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 import { useWorkspace } from "@/lib/workspace";
@@ -38,7 +38,8 @@ export function ReviewStudio({
   imageUrl,
   imageUrls,
   linkedinNotice,
-  mediaCount,
+  media,
+  format,
   authorName,
   submitted,
   expiring,
@@ -59,7 +60,8 @@ export function ReviewStudio({
   imageUrl: string | undefined;
   imageUrls: string[];
   linkedinNotice: string | undefined;
-  mediaCount: number;
+  media: Post["media"];
+  format: PostFormat;
   authorName: string | undefined;
   submitted: ApprovalLog | undefined;
   expiring: SocialAccount[];
@@ -109,10 +111,10 @@ export function ReviewStudio({
                 <span aria-hidden="true" className="size-2 rounded-full" style={{ background: brandColor }} />
                 {brand?.name ?? "—"}
               </span>
-              {mediaCount > 0 && (
+              {media.length > 0 && (
                 <span className="inline-flex h-8 items-center gap-2 rounded-md border bg-secondary px-3 text-sm">
                   <Images className="size-3.5 text-eyebrow" aria-hidden="true" />
-                  {mediaCount} photo{mediaCount === 1 ? "" : "s"}
+                  {mediaCountLabel(media)}
                 </span>
               )}
               {post.scheduled_at && (
@@ -159,19 +161,22 @@ export function ReviewStudio({
                   <SafeImage src={imageUrl} alt="" className="size-full object-cover opacity-90" style={{ filter: "blur(56px) saturate(1.8) brightness(1.45)" }} />
                   <div className="absolute inset-[18%] rounded-full opacity-40" style={{ background: brandColor, filter: "blur(48px)" }} />
                 </div>
-                <PlatformPreview platform={previewPlatform} accountName={brand?.name ?? "Your brand"} brandStyle={brandStyle} imageUrl={imageUrl} imageUrls={imageUrls} linkedinNotice={linkedinNotice} {...text} />
+                <PlatformPreview platform={previewPlatform} accountName={brand?.name ?? "Your brand"} brandStyle={brandStyle} imageUrl={imageUrl} imageUrls={imageUrls} media={media} format={format} linkedinNotice={linkedinNotice} {...text} />
               </div>
             </div>
 
             <section aria-labelledby="caption-review-h" className="flex flex-col gap-3.5 rounded-2xl border bg-surface-subtle p-5 sm:p-6">
               <div className="flex flex-wrap items-center gap-2">
                 <h3 id="caption-review-h" className="eyebrow m-0 flex-1">
-                  Caption on {platformName(previewPlatform)}
+                  Caption on {channelName(previewPlatform, format)}
                 </h3>
-                <span className={cn("num text-[13px]", length > limit ? "text-danger" : "text-muted-foreground")}>
-                  {length.toLocaleString()} of {limit.toLocaleString()} characters
-                </span>
+                {format !== "story" && (
+                  <span className={cn("num text-[13px]", length > limit ? "text-danger" : "text-muted-foreground")}>
+                    {length.toLocaleString()} of {limit.toLocaleString()} characters
+                  </span>
+                )}
               </div>
+              {format === "story" && <p className="m-0 text-sm text-secondary-foreground">Stories have no caption. Only the photo or video is posted, not the words below.</p>}
               <p className="m-0 rounded-xl border bg-card px-5 py-4 text-[17px] leading-relaxed whitespace-pre-line">
                 {text.caption || <span className="text-muted-foreground">No caption.</span>}
               </p>

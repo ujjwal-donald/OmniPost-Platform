@@ -156,8 +156,8 @@ SETTINGS: tuple[SettingDef, ...] = (
     ),
     # AI captions (services/ai)
     SettingDef(
-        "ai_model", "string", "claude-opus-5-5",
-        "The AI model that writes captions, for example claude-opus-5-5, claude-sonnet-5-5 or claude-haiku-5-5. "
+        "ai_model", "string", "claude-sonnet-5-5",
+        "The AI model that writes captions, for example claude-sonnet-5-5, claude-opus-5-5 or claude-haiku-5-5. "
         "Takes effect on the next request; cheaper models cost less per caption.",
     ),
     SettingDef(

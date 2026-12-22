@@ -48,14 +48,14 @@ def verify_meta_webhook_signature(raw_body: bytes, signature_header: str | None)
 
 
 # ── OAuth state (Redis-backed, one-time use) ──────────────────────────
-async def create_oauth_state(workspace_id: str, user_id: str) -> str:
+async def create_oauth_state(workspace_id: str, user_id: str, provider: str = "facebook") -> str:
     state = secrets.token_urlsafe(32)
-    await get_redis().setex(f"oauth_state:{state}", _STATE_TTL_SECONDS, f"{workspace_id}:{user_id}")
+    await get_redis().setex(f"oauth_state:{provider}:{state}", _STATE_TTL_SECONDS, f"{workspace_id}:{user_id}")
     return state
 
 
-async def consume_oauth_state(state: str) -> tuple[str, str] | None:
-    key = f"oauth_state:{state}"
+async def consume_oauth_state(state: str, provider: str = "facebook") -> tuple[str, str] | None:
+    key = f"oauth_state:{provider}:{state}"
     value = await get_redis().get(key)
     if not value:
         return None

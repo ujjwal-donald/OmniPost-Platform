@@ -1,10 +1,7 @@
 import {
-  Bookmark,
-  Ellipsis,
   Facebook,
   Forward,
   Globe,
-  Heart,
   ImageIcon,
   Instagram,
   Linkedin,
@@ -18,8 +15,14 @@ import {
 import { useState, type CSSProperties, type KeyboardEvent } from "react";
 
 import { SafeImage } from "@/components/SafeImage";
+import type { Post } from "@/lib/api";
 import { initials } from "@/lib/brandColor";
+import type { PostFormat } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { xLength } from "@/lib/xLength";
+
+import { InstagramPreview } from "./instagram";
+import { XLogo, XPreview } from "./x";
 
 /** Exactly what the backend adapters publish (see SocialPublishAdapter.compose_text). */
 export function renderPostText(caption: string, hashtags: string[], cta: string | null | undefined, platform: string): string {
@@ -29,9 +32,14 @@ export function renderPostText(caption: string, hashtags: string[], cta: string 
   return text;
 }
 
-export const CHAR_LIMIT: Record<string, number> = { instagram: 2200, facebook: 63206, linkedin: 3000 };
+export const CHAR_LIMIT: Record<string, number> = { instagram: 2200, facebook: 63206, linkedin: 3000, x: 280 };
 
-const PLATFORM_ICON: Record<string, LucideIcon> = { instagram: Instagram, facebook: Facebook, linkedin: Linkedin };
+/** Characters as the platform counts them. */
+export function textLength(text: string, platform: string): number {
+  return platform === "x" ? xLength(text) : [...text].length;
+}
+
+const PLATFORM_ICON: Record<string, LucideIcon | typeof XLogo> = { instagram: Instagram, facebook: Facebook, linkedin: Linkedin, x: XLogo };
 
 /** The platform's own colour tile, small, as identity. */
 export function PlatformMark({ platform, size = "md" }: { platform: string; size?: "sm" | "md" | "lg" }) {
@@ -160,7 +168,10 @@ type PreviewProps = {
   hashtags: string[];
   cta?: string | null;
   imageUrl?: string;
-  /** Every photo in carousel order. LinkedIn shows them all; the others show the first. */
+  /** Everything attached, in posting order, and how it goes out (Instagram). */
+  media?: Post["media"];
+  format?: PostFormat;
+  /** Every photo in posting order. Used by LinkedIn. */
   imageUrls?: string[];
   /** Why the attached media can't go to LinkedIn, if it can't (see linkedinMediaNotice). */
   linkedinNotice?: string;
@@ -182,6 +193,52 @@ export function linkedinMediaNotice(media: { media_type: string; media_url: stri
     return "LinkedIn accepts JPG, PNG or GIF photos. Replace the WEBP photo, or leave LinkedIn out of this post.";
   }
   return undefined;
+}
+
+/** Mirrors FacebookAdapter.validate_media. */
+export function facebookMediaNotice(media: { media_type: string; media_url: string }[]): string | undefined {
+  const videos = media.filter((m) => m.media_type === "video");
+  if (videos.length && media.length > 1) return "Facebook takes photos or one video in a post, not both. Remove the others, or leave Facebook out of this post.";
+  if (videos.some((m) => /\.webm($|\?)/i.test(m.media_url))) return "Facebook accepts MP4 or MOV videos. Replace the video, or leave Facebook out of this post.";
+  return undefined;
+}
+
+/** Facebook's layout: a video, one photo, or a grid of up to five with "+2" on the last. */
+function FacebookMedia({ media }: { media: Post["media"] }) {
+  if (media.length === 0) return null;
+  const notice = facebookMediaNotice(media);
+  if (notice)
+    return (
+      <p role="note" className="mx-4 mb-3 flex items-start gap-2 rounded-lg border border-white/10 px-3 py-2 text-xs text-white/70">
+        <ImageIcon className="mt-px size-3.5 flex-none" aria-hidden="true" />
+        {notice}
+      </p>
+    );
+  const first = media[0]!;
+  if (first.media_type === "video")
+    return <video src={first.media_url} controls muted playsInline preload="metadata" className="max-h-[520px] w-full bg-black object-contain" />;
+  if (media.length === 1)
+    return <SafeImage retry src={first.media_url} alt={first.alt_text ?? ""} className="aspect-square w-full bg-zinc-950 object-cover text-white/70" />;
+  const shown = media.slice(0, 5);
+  const more = media.length - shown.length;
+  // How many of the first photos share the top row; the rest go below, in thirds.
+  const top = shown.length === 2 || shown.length === 5 ? 2 : 1;
+  const below = shown.length - top;
+  return (
+    <div role="group" aria-label={`${media.length} photos`} className="grid grid-cols-6 gap-0.5">
+      {shown.map((m, i) => (
+        <div
+          key={m.id}
+          className={cn("relative", i < top ? (top === 2 ? "col-span-3 aspect-square" : "col-span-6 aspect-[3/2]") : below === 2 ? "col-span-3 aspect-square" : "col-span-2 aspect-square")}
+        >
+          <SafeImage retry src={m.media_url} alt={m.alt_text ?? ""} className="size-full bg-zinc-950 object-cover text-white/70" />
+          {more > 0 && i === shown.length - 1 && (
+            <span className="absolute inset-0 grid place-items-center bg-black/55 text-2xl font-semibold text-white">+{more}</span>
+          )}
+        </div>
+      ))}
+    </div>
+  );
 }
 
 /** LinkedIn's layout: one photo full width; two side by side; three or more as one large and two small. */
@@ -229,64 +286,22 @@ function tagLine(hashtags: string[]): string {
 
 /** The post as followers will see it on each platform. Text is exactly what gets published. */
 export function PlatformPreview(props: PreviewProps) {
-  const { platform, accountName, brandStyle, caption, hashtags, cta, imageUrl, imageUrls, linkedinNotice } = props;
-  const handle = accountName.toLowerCase().replace(/[^a-z0-9]+/g, "");
+  const { platform, accountName, brandStyle, caption, hashtags, cta, imageUrl, imageUrls, linkedinNotice, format = "feed", media = [] } = props;
   const tags = tagLine(hashtags);
   const ctaLine = cta ? `${platform === "linkedin" ? "🔗" : "👉"} ${cta}` : "";
   const empty = !caption && !tags;
 
   if (platform === "instagram") {
-    return (
-      <article className="relative mx-auto w-full max-w-[400px] overflow-hidden rounded-2xl border border-white/[0.08] bg-black text-white shadow-[0_24px_48px_-16px_rgb(0_0_0/0.6)]">
-        <header className="flex h-14 items-center justify-between px-3">
-          <div className="flex items-center gap-3">
-            <Avatar name={accountName} style={brandStyle} className="size-8 rounded-full" />
-            <div className="leading-tight">
-              <p className="text-[13px] font-semibold">{handle || "yourbrand"}</p>
-              <p className="text-[11px] text-white/60">{accountName}</p>
-            </div>
-          </div>
-          <Ellipsis className="size-5 text-white/80" aria-hidden="true" />
-        </header>
-        {imageUrl ? (
-          <SafeImage retry src={imageUrl} alt="" className="aspect-square w-full bg-zinc-950 object-cover text-white/70" />
-        ) : (
-          <div className="grid aspect-square place-items-center bg-zinc-950 text-[13px] text-white/60">
-            <span className="flex items-center gap-2">
-              <ImageIcon className="size-4" aria-hidden="true" />
-              Instagram needs a photo
-            </span>
-          </div>
-        )}
-        <div className="flex h-12 items-center justify-between px-3">
-          <div className="flex items-center gap-4">
-            <Heart className="size-5" strokeWidth={1.75} aria-hidden="true" />
-            <MessageCircle className="size-5" strokeWidth={1.75} aria-hidden="true" />
-            <Send className="size-5" strokeWidth={1.75} aria-hidden="true" />
-          </div>
-          <Bookmark className="size-5" strokeWidth={1.75} aria-hidden="true" />
-        </div>
-        <div className="px-3 pb-4 text-[13px] leading-[18px] whitespace-pre-line">
-          {empty ? (
-            <p className="m-0 text-white/50">Your caption will appear here.</p>
-          ) : (
-            <>
-              <p className="m-0">
-                <span className="mr-1 font-semibold">{handle}</span>
-                {caption}
-              </p>
-              {tags && <p className="m-0 mt-1 text-[#e0f1ff]">{tags}</p>}
-              {ctaLine && <p className="m-0 mt-1">{ctaLine}</p>}
-            </>
-          )}
-        </div>
-      </article>
-    );
+    return <InstagramPreview accountName={accountName} brandStyle={brandStyle} format={format} media={media} caption={caption} tags={tags} ctaLine={ctaLine} />;
+  }
+
+  if (platform === "x") {
+    return <XPreview accountName={accountName} brandStyle={brandStyle} caption={caption} tags={tags} ctaLine={ctaLine} media={media} />;
   }
 
   if (platform === "facebook") {
     return (
-      <article className="relative mx-auto w-full max-w-[440px] overflow-hidden rounded-2xl border border-white/[0.08] bg-[#242526] text-[#e4e6eb] shadow-[0_24px_48px_-16px_rgb(0_0_0/0.6)]">
+      <article aria-label="Facebook post preview" className="relative mx-auto w-full max-w-[440px] overflow-hidden rounded-2xl border border-white/[0.08] bg-[#242526] text-[#e4e6eb] shadow-[0_24px_48px_-16px_rgb(0_0_0/0.6)]">
         <header className="flex items-center gap-3 px-4 pt-4 pb-3">
           <Avatar name={accountName} style={brandStyle} className="size-10 rounded-full text-xs" />
           <div className="leading-tight">
@@ -301,7 +316,7 @@ export function PlatformPreview(props: PreviewProps) {
           {tags && <span className="block text-[#4599ff]">{tags}</span>}
           {ctaLine && <span className="block">{ctaLine}</span>}
         </div>
-        {imageUrl && <SafeImage retry src={imageUrl} alt="" className="aspect-square w-full bg-zinc-950 object-cover text-white/70" />}
+        <FacebookMedia media={media} />
         <div className="mx-4 flex h-11 items-center justify-around border-t border-white/10 text-[15px] text-[#b0b3b8]">
           <span className="flex items-center gap-2"><ThumbsUp className="size-[18px]" aria-hidden="true" />Like</span>
           <span className="flex items-center gap-2"><MessageCircle className="size-[18px]" aria-hidden="true" />Comment</span>

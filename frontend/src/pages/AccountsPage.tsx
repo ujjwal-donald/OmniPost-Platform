@@ -41,32 +41,38 @@ export function AccountsPage() {
   const failed = useWorkspacePosts({ status: "failed", limit: 3 });
   const [params, setParams] = useSearchParams();
 
-  // Facebook's OAuth callback lands here with ?connected=N or ?connected=0&reason=…
+  // The Facebook and LinkedIn sign-ins land here with ?connected=N or ?connected=0&reason=…
   useEffect(() => {
     const connected = params.get("connected");
     if (connected === null) return;
     const n = Number(connected);
-    if (n > 0) toast.success(`Connected ${n} account${n === 1 ? "" : "s"}.`);
-    else
+    const reason = params.get("reason");
+    const name = platformName(params.get("platform") ?? "facebook");
+    if (n > 0) toast.success(`Connected ${n} account${n === 1 ? "" : "s"}.`, { id: "connected" });
+    if (reason === "plan_limit") toast.error("Some accounts were left out: your plan doesn’t have room for them.", { id: "connect-problem" });
+    else if (n === 0)
       toast.error(
-        params.get("reason") === "denied"
-          ? "Facebook connection was cancelled."
-          : "We couldn’t finish connecting Facebook. Please try again.",
+        reason === "denied"
+          ? `${name} connection was cancelled.`
+          : reason === "app_setup"
+            ? `${name} refused the request. The ${name} app is missing a product or permission.`
+            : `We couldn’t finish connecting ${name}. Please try again.`,
+        { id: "connect-problem" },
       );
     qc.invalidateQueries({ queryKey: keys.accounts(workspace?.id) });
     setParams({}, { replace: true });
   }, [params, setParams, qc, workspace?.id]);
 
-  const connectFacebook = useMutation({
-    mutationFn: () =>
-      api<Schemas["ConnectStartResponse"]>(`/social/workspaces/${workspace!.id}/connect/facebook`, { method: "POST" }),
+  const connect = useMutation({
+    mutationFn: (provider: "facebook" | "linkedin" | "x") =>
+      api<Schemas["ConnectStartResponse"]>(`/social/workspaces/${workspace!.id}/connect/${provider}`, { method: "POST" }),
     onSuccess: (r) => {
       window.location.href = r.authorization_url;
     },
-    onError: (e) =>
+    onError: (e, provider) =>
       toast.error(
         e instanceof ApiError && e.status === 503
-          ? "Facebook isn’t set up on this server yet. Use a test account for now."
+          ? `${platformName(provider)} isn’t set up on this server yet. Use a test account for now.`
           : e instanceof ApiError
             ? e.message
             : "Couldn’t start the connection.",
@@ -95,8 +101,14 @@ export function AccountsPage() {
           actions={
             isAdmin ? (
               <>
-                <Button onClick={() => connectFacebook.mutate()} disabled={connectFacebook.isPending}>
+                <Button onClick={() => connect.mutate("facebook")} disabled={connect.isPending}>
                   Connect Facebook &amp; Instagram
+                </Button>
+                <Button onClick={() => connect.mutate("linkedin")} disabled={connect.isPending}>
+                  Connect LinkedIn
+                </Button>
+                <Button onClick={() => connect.mutate("x")} disabled={connect.isPending}>
+                  Connect X
                 </Button>
                 <Button variant="outline" onClick={() => setMockOpen(true)}>
                   Add a test account
@@ -118,7 +130,7 @@ export function AccountsPage() {
       ) : (accounts.data ?? []).length === 0 ? (
         <div className="md:col-span-12">
           <EmptyState title="No accounts connected">
-            Connect a Facebook page (its Instagram business account comes with it). While you’re testing, add a test account — nothing
+            Connect a Facebook page (its Instagram business account comes with it), your LinkedIn profile or your X account. While you’re testing, add a test account — nothing
             is really posted.
           </EmptyState>
         </div>
@@ -174,8 +186,8 @@ export function AccountsPage() {
               <p className="m-0 text-xs opacity-70">Connected {formatDateTime(a.connected_at)}</p>
               {isAdmin && (
                 <div className="mt-auto flex gap-3">
-                  {!isTest && a.platform !== "linkedin" && (
-                    <button type="button" className="font-semibold text-accent-foreground" onClick={() => connectFacebook.mutate()}>
+                  {!isTest && (
+                    <button type="button" className="font-semibold text-accent-foreground" onClick={() => connect.mutate(a.platform === "linkedin" || a.platform === "x" ? a.platform : "facebook")}>
                       Refresh
                     </button>
                   )}
@@ -207,8 +219,8 @@ export function AccountsPage() {
       <Tile tone="info" className={(failed.data?.items.length ?? 0) > 0 ? "md:col-span-6" : "md:col-span-12"}>
         <TileTitle>Why do connections need a refresh?</TileTitle>
         <p className="m-0">
-          Facebook and Instagram ask you to log in again about every 60 days, and also when someone changes the page password or
-          admin roles. We warn you 7 days before — and if a post can’t go out, we tell you plainly. We never post twice by mistake.
+          Facebook, Instagram and LinkedIn ask you to log in again about every 60 days, and also when someone changes the password or
+          the page’s admin roles. X stays connected on its own. We warn you 7 days before — and if a post can’t go out, we tell you plainly. We never post twice by mistake.
         </p>
       </Tile>
 

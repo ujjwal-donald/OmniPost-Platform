@@ -77,6 +77,19 @@ def test_garbage_xff_never_exceeds_column(monkeypatch):
     assert client_ip(_Req(xff="a" * 300)) == "10.0.0.9"
 
 
+def test_format_is_instagram_only_and_the_default_is_not_stored():
+    p = PostCreate.model_validate({"platform_targets": {"instagram": {"format": "reel"}}})
+    assert p.platform_targets == {"instagram": {"format": "reel"}}
+    # "feed" and nothing are the same post, so they must hash the same
+    p = PostCreate.model_validate({"platform_targets": {"instagram": {"format": "feed", "caption": "x"},
+                                                        "facebook": {"format": None}}})
+    assert p.platform_targets == {"instagram": {"caption": "x"}}
+    with pytest.raises(ValidationError, match="only be posted to Instagram"):
+        PostCreate.model_validate({"platform_targets": {"linkedin": {"format": "story"}}})
+    with pytest.raises(ValidationError):
+        PostCreate.model_validate({"platform_targets": {"instagram": {"format": "igtv"}}})
+
+
 def test_platform_targets_keys_validated():
     with pytest.raises(ValidationError):
         PostCreate.model_validate({"platform_targets": {"tiktok": {"caption": "x"}}})
