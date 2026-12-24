@@ -1059,7 +1059,8 @@ export function PostStudioPage() {
           <div className="mx-auto flex w-full max-w-xl flex-col gap-8 px-4 py-8 sm:px-6">
             {publishPanel}
 
-            <div className="flex items-center justify-between gap-4">
+            {/* Four channels fill the row: the label then moves below them instead of being squashed. */}
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
               <div role="tablist" aria-label="Preview channel" className="flex items-center gap-1 rounded-xl border bg-background p-1">
                 {CHANNELS.map((pl) => (
                   <button
@@ -1077,12 +1078,12 @@ export function PostStudioPage() {
                     )}
                   >
                     <PlatformMark platform={pl} size="sm" />
-                    {/* Icon only on a phone, but the tab is still named for screen readers. */}
-                    <span className="sr-only sm:not-sr-only">{platformName(pl)}</span>
+                    {/* Icon only on a phone and in the narrow two-column layout, but the tab is still named for screen readers. */}
+                    <span className="sr-only sm:not-sr-only lg:sr-only xl:not-sr-only">{platformName(pl)}</span>
                   </button>
                 ))}
               </div>
-              <span className="font-mono text-xs text-muted-foreground">{status === "published" ? "Published" : "Not published yet"}</span>
+              <span className="font-mono text-xs whitespace-nowrap text-muted-foreground">{status === "published" ? "Published" : "Not published yet"}</span>
             </div>
 
             {/* The moment: the post as followers will see it, lit by its own photo */}

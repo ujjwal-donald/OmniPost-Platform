@@ -1,14 +1,30 @@
 """Test fixtures. Environment is set BEFORE any app import."""
 import os
+from pathlib import Path
 
 from cryptography.fernet import Fernet
+
+
+def _postgres_port() -> str:
+    """The port docker compose publishes the database on: POSTGRES_PORT from the
+    environment or backend/.env, else 5432. The integration tests drop and recreate
+    their database, so they must not reach another PostgreSQL that owns 5432."""
+    if port := os.environ.get("POSTGRES_PORT"):
+        return port
+    env_file = Path(__file__).resolve().parents[1] / ".env"
+    if env_file.exists():
+        for line in env_file.read_text(encoding="utf-8").splitlines():
+            if line.startswith("POSTGRES_PORT="):
+                return line.split("=", 1)[1].strip().strip("\"'") or "5432"
+    return "5432"
+
 
 os.environ.setdefault("ENVIRONMENT", "test")
 os.environ.setdefault("DEBUG", "true")
 os.environ.setdefault("COOKIE_SECURE", "false")
 os.environ.setdefault("SECRET_KEY", "test-secret-key-at-least-32-characters-long")
 os.environ.setdefault("FERNET_KEY", Fernet.generate_key().decode())
-os.environ.setdefault("DATABASE_URL", "postgresql+asyncpg://postgres:postgres@localhost:5432/ai_content_test")
+os.environ.setdefault("DATABASE_URL", f"postgresql+asyncpg://postgres:postgres@localhost:{_postgres_port()}/ai_content_test")
 os.environ.setdefault("REDIS_URL", "redis://localhost:6379/1")
 # Emails are kept in app.services.email.SENT instead of being sent.
 os.environ.setdefault("EMAIL_BACKEND", "memory")

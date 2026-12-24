@@ -17,7 +17,7 @@ function newTemplateSlip(onDone: (id: string) => void): SlipConfig {
       { name: "industry", label: "Industry", required: true, maxLength: 100, help: "Stored in lowercase, like bakery." },
       { name: "category", label: "Category", type: "select", options: CATEGORIES, value: "promotional" },
       { name: "cta", label: "Suggested call to action", maxLength: 255 },
-      { name: "template_text", label: "Template", type: "textarea", required: true, maxLength: 5000, help: "Words in braces, like {product}, are filled in by the customer." },
+      { name: "template_text", label: "Template", type: "textarea", required: true, maxLength: 5000, help: "Words in double braces, like {{product}}, are filled in by the customer." },
       { name: "hashtags", label: "Suggested hashtags", wide: true, help: "Up to 30, separated by spaces." },
     ],
     diff: (v) => [["title", "", v.title], ["industry", "", v.industry.trim().toLowerCase()], ["category", "", v.category]],
@@ -156,7 +156,7 @@ function Editor({ t }: { t: AdminTemplate }) {
       <div className="field">
         <label htmlFor="t-text">Template</label>
         <textarea className="textarea" id="t-text" rows={6} maxLength={5000} value={v.template_text} onChange={(e) => set("template_text", e.target.value)} />
-        <span className="help">Words in braces, like {"{product}"}, are filled in by the customer.</span>
+        <span className="help">Words in double braces, like {"{{product}}"}, are filled in by the customer.</span>
       </div>
       <div className="row">
         <div className="field"><label htmlFor="t-tags">Suggested hashtags</label><input className="input" id="t-tags" value={v.hashtags} onChange={(e) => set("hashtags", e.target.value)} /><span className="help">Up to 30, separated by spaces.</span></div>

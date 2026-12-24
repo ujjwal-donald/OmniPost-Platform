@@ -37,8 +37,9 @@ function recentMonths(): string[] {
 
 function describeWait(minutes: number): string {
   if (minutes < 1) return "Under 1 min";
-  if (minutes < 60) return `${Math.round(minutes)} min`;
-  if (minutes < 48 * 60) return `${+(minutes / 60).toFixed(1)} hours`;
+  if (Math.round(minutes) < 60) return `${Math.round(minutes)} min`;
+  const hours = +(minutes / 60).toFixed(1);
+  if (hours < 48) return `${hours} ${hours === 1 ? "hour" : "hours"}`;
   return `${+(minutes / 1440).toFixed(1)} days`;
 }
 
