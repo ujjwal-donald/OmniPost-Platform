@@ -22,6 +22,7 @@ import { cn } from "@/lib/utils";
 import { useWorkspace } from "@/lib/workspace";
 
 import { AiLimitDialog } from "./AiLimitDialog";
+import { MemberActions } from "./MemberActions";
 import { TeamInvitations } from "./TeamInvitations";
 import { WorkspaceLogo } from "./WorkspaceLogo";
 
@@ -392,7 +393,9 @@ export function SettingsPage() {
                 <span className="rounded-full bg-secondary px-2.5 py-0.5 text-xs font-semibold text-secondary-foreground">
                   {ROLE_LABEL[m.role] ?? m.role}
                 </span>
-                <span className="w-28 text-right text-xs text-muted-foreground">Joined {formatDate(m.joined_at)}</span>
+                <span className="text-right text-xs whitespace-nowrap text-muted-foreground sm:w-32">Joined {formatDate(m.joined_at)}</span>
+                {isOwner &&
+                  (m.role === "owner" ? <span aria-hidden="true" className="hidden sm:block sm:w-52" /> : <MemberActions person={m} />)}
                 {(() => {
                   const ai = aiOf(m.user_id);
                   if (!ai) return null;
@@ -422,6 +425,9 @@ export function SettingsPage() {
         )}
 
         {limitFor && <AiLimitDialog person={limitFor} onClose={() => setLimitFor(null)} />}
+        {role && !isOwner && (
+          <p className="m-0 text-[13px] text-muted-foreground">Only the owner can change someone’s role or remove them.</p>
+        )}
         {isAdmin ? (
           <TeamInvitations isOwner={isOwner} />
         ) : (

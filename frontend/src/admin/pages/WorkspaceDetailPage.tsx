@@ -84,8 +84,9 @@ export function WorkspaceDetailPage() {
         actions={
           <>
             <button className="btn" type="button" onClick={rename}>Rename</button>
-            <button className="btn" type="button" onClick={changePlan}>Change plan</button>
-            <button className="btn" type="button" onClick={transfer}>Transfer ownership</button>
+            {/* A slip keeps the choices it opened with, so wait for them to load. */}
+            <button className="btn" type="button" onClick={changePlan} disabled={plans.isPending}>Change plan</button>
+            <button className="btn" type="button" onClick={transfer} disabled={members.isPending}>Transfer ownership</button>
             {w.status === "suspended"
               ? <button className="btn btn--primary" type="button" onClick={reactivate}>Reactivate</button>
               : <button className="btn btn--bad" type="button" onClick={suspend}>Suspend</button>}

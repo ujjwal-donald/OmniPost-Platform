@@ -70,7 +70,7 @@ export function UsersPage() {
         title="Logins"
         accent="Customers"
         lede="Everyone who can sign in, customers and staff. A new login gets a set-password link that is shown once."
-        actions={<button className="btn btn--primary" type="button" onClick={create}>New login</button>}
+        actions={<button className="btn btn--primary" type="button" onClick={create} disabled={plans.isPending || workspaces.isPending}>New login</button>}
       />
       <form className="toolbar" role="search" aria-label="Filter logins" onSubmit={(e: FormEvent) => { e.preventDefault(); update({ q: term.trim() }); }}>
         <div className="field field--grow">

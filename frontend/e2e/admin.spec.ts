@@ -341,3 +341,22 @@ test("templates: create, edit, switch off", async ({ page }) => {
   await expect(page.getByRole("heading", { name: `${title} v2` })).toBeVisible();
   expect(errors, "script errors").toEqual([]);
 });
+
+test("change plan waits for the list of plans, so it never opens empty", async ({ page, request }) => {
+  onlyIn("chrome");
+  const customer = await newAccount(request, `Slow ${unique()}`);
+  await staffSignIn(page);
+  let release = () => {};
+  const held = new Promise<void>((done) => (release = done));
+  await page.route("**/api/v1/admin/plans", async (route) => {
+    await held;
+    await route.continue();
+  });
+  await open(page, `/admin/workspaces/${customer.workspaceId}`);
+  const button = page.getByRole("button", { name: "Change plan" });
+  await expect(button).toBeDisabled();
+  release();
+  await expect(button).toBeEnabled();
+  await button.click();
+  await expect(page.locator("dialog[open]").getByLabel("New plan", { exact: true }).locator("option[value=free]")).toHaveCount(1);
+});

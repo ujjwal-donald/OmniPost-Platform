@@ -3,7 +3,7 @@ from typing import List
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile, status
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 from starlette.concurrency import run_in_threadpool
@@ -17,10 +17,11 @@ from app.models import (
     AuditAction, OperationType, Plan, UsageLog, User, Workspace, WorkspaceMember, WorkspaceRole,
 )
 from app.schemas.schemas import (
-    AddMemberRequest, MemberResponse, MessageResponse, UsageSummaryResponse,
+    AddMemberRequest, MemberResponse, MemberRoleUpdate, MessageResponse, UsageSummaryResponse,
     WorkspaceCreate, WorkspaceFeature, WorkspaceFeaturesResponse, WorkspaceResponse, WorkspaceUpdate,
 )
 from app.services import approval_deadlines as deadlines
+from app.services import approvals as reviewers
 from app.services.approval_links import describe_minutes, expiry_bounds
 from app.services.audit import record_audit_event
 from app.services import accounts
@@ -341,3 +342,79 @@ async def add_member(workspace_id: UUID, req: AddMemberRequest, request: Request
                     " the owner can change this in workspace settings.")
     await db.commit()
     return MessageResponse(message=message)
+
+
+async def _member_for_owner(db: AsyncSession, workspace_id: UUID, member_user_id: UUID,
+                            user: User) -> tuple[WorkspaceMember, User]:
+    """The team member the owner wants to change, locked. Owner only, and never
+    the owner themselves: a workspace always has exactly one, and the owner role
+    moves only by an ownership transfer."""
+    caller = await get_workspace_member(workspace_id, db, user)
+    if caller.role != WorkspaceRole.OWNER:
+        raise HTTPException(status.HTTP_403_FORBIDDEN,
+                            "Only the workspace owner can change roles or remove people.")
+    member = await db.scalar(
+        select(WorkspaceMember)
+        .where(WorkspaceMember.workspace_id == workspace_id, WorkspaceMember.user_id == member_user_id)
+        .with_for_update()
+    )
+    if member is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "That person isn't in this workspace.")
+    if member.role == WorkspaceRole.OWNER:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST,
+                            "The owner can't be changed or removed here. Ask our support team to transfer ownership first.")
+    return member, await db.get(User, member_user_id)
+
+
+@router.patch("/{workspace_id}/members/{member_user_id}", response_model=MessageResponse)
+async def change_member_role(workspace_id: UUID, member_user_id: UUID, req: MemberRoleUpdate, request: Request,
+                             db: AsyncSession = Depends(get_db),
+                             user: User = Depends(get_current_user)):
+    """The owner makes a member a manager, or a manager a member."""
+    member, person = await _member_for_owner(db, workspace_id, member_user_id, user)
+    if req.role == WorkspaceRole.OWNER:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "The owner role cannot be assigned here.")
+    label = "a manager" if req.role == WorkspaceRole.ADMIN else "a member"
+    if member.role == req.role:
+        return MessageResponse(message=f"{person.full_name} is already {label}.")
+    before, member.role = member.role, req.role
+    released = 0
+    if req.role == WorkspaceRole.MEMBER:
+        released = await reviewers.release_manager_assignments(
+            db, workspace_id=workspace_id, user_id=member_user_id, reason="no longer a manager in this workspace")
+    record_audit_event(
+        db, action=AuditAction.ROLE_CHANGE, entity_type="WorkspaceMember", entity_id=member_user_id,
+        workspace_id=workspace_id, user_id=user.id, user_email=user.email, user_name=user.full_name,
+        changes={"before": {"role": before.value}, "after": {"role": req.role.value, "member_email": person.email}},
+        ip_address=client_ip(request),
+    )
+    await db.commit()
+    return MessageResponse(message=f"{person.full_name} is now {label}." + _moved(released))
+
+
+@router.delete("/{workspace_id}/members/{member_user_id}", response_model=MessageResponse)
+async def remove_member(workspace_id: UUID, member_user_id: UUID, request: Request,
+                        db: AsyncSession = Depends(get_db),
+                        user: User = Depends(get_current_user)):
+    """The owner takes someone out of the team. Their login and the posts they
+    wrote stay; access ends with their next request (membership is read every time)."""
+    member, person = await _member_for_owner(db, workspace_id, member_user_id, user)
+    # An unused invitation must not let them back in.
+    await accounts.void_invitations(db, workspace_id=workspace_id, user_id=member_user_id)
+    released = await reviewers.release_manager_assignments(
+        db, workspace_id=workspace_id, user_id=member_user_id, reason="no longer in this workspace")
+    await db.execute(delete(WorkspaceMember).where(WorkspaceMember.id == member.id))
+    record_audit_event(
+        db, action=AuditAction.DELETE, entity_type="WorkspaceMember", entity_id=member_user_id,
+        workspace_id=workspace_id, user_id=user.id, user_email=user.email, user_name=user.full_name,
+        changes={"before": {"role": member.role.value, "member_email": person.email}},
+        ip_address=client_ip(request),
+    )
+    await db.commit()
+    return MessageResponse(message=f"{person.full_name} was removed from the team." + _moved(released))
+
+
+def _moved(count: int) -> str:
+    if not count:
+        return ""
+    return f" {count} {'post' if count == 1 else 'posts'} waiting for them can now be approved by any manager."

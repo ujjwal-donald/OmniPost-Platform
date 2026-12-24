@@ -277,6 +277,9 @@ def _email_client(db, *, post: Post, brand: Brand, workspace: Workspace, stage: 
     if link is None:
         return False
     sender = db.get(User, link.created_by)
+    # Replies never go to someone who has left the team.
+    in_team = db.scalar(select(WorkspaceMember.id).where(
+        WorkspaceMember.workspace_id == workspace.id, WorkspaceMember.user_id == link.created_by)) is not None
     zone = ZoneInfo(deadlines.valid_zone(post.approval_due_tz) or "UTC")
     sent_on = link.created_at.astimezone(zone)
     to = mailer.Recipient(contact.email, contact.name)
@@ -287,7 +290,7 @@ def _email_client(db, *, post: Post, brand: Brand, workspace: Workspace, stage: 
         sent_on=f"{sent_on.day} {sent_on:%b}", stop_url=mailer.opt_out_url(contact.id),
     )
     mailer.queue(db, kind="client_reminder", to=to, subject=subject, text=text, workspace_id=workspace.id,
-                 post_id=post.id, reply_to=sender.email if sender and sender.is_active else None)
+                 post_id=post.id, reply_to=sender.email if sender and sender.is_active and in_team else None)
     return True
 
 

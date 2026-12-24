@@ -268,6 +268,10 @@ class AddMemberRequest(BaseModel):
     role: WorkspaceRole = WorkspaceRole.MEMBER
 
 
+class MemberRoleUpdate(BaseModel):
+    role: WorkspaceRole   # admin | member: the owner role only moves by a transfer
+
+
 # ── Brands ────────────────────────────────────────────────────────────
 class BrandCreate(BaseModel):
     name: str = Field(..., min_length=1, max_length=NAME_MAX)

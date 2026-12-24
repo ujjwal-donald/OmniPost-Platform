@@ -311,3 +311,53 @@ test("an invited person is told so on the sign-up page", async ({ page }) => {
   await open(page, "/register");
   await expect(page.getByText("Joining a team? Ask them to invite you")).toBeVisible();
 });
+
+test("the owner changes a role and removes a person; a manager can't", async ({ page, request, browser, baseURL }) => {
+  const errors = watchErrors(page);
+  const owner = await newAccount(request, "Priya Sharma");
+  const anita = await newAccount(request, "Anita Rao");
+  const name = `Team ${Date.now().toString(36)}`;
+  await nameWorkspace(request, owner, name);
+  await inviteByApi(request, owner, anita.email);
+  const hers = await anotherDevice(browser, baseURL);
+  await open(hers, joinPath(anita.email));
+  await hers.getByLabel("Password", { exact: true }).fill(anita.password);
+  await hers.getByRole("button", { name: "Sign in and join" }).click();
+  await expectJoined(hers, `You joined ${name}.`);
+
+  await signIn(page, owner);
+  await open(page, "/settings");
+  const row = team(page).getByRole("listitem").filter({ hasText: anita.email });
+  const mine = team(page).getByRole("listitem").filter({ hasText: owner.email });
+  await expect(row.getByText("Member", { exact: true })).toBeVisible();
+  await expect(mine.getByRole("button")).toHaveCount(0);   // never on the owner's own row
+  await expectNoSideways(page, "Team with actions");
+
+  // Changed their mind: nothing happens.
+  await row.getByRole("button", { name: "Make Anita Rao a manager" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Cancel" }).click();
+  await expect(row.getByText("Member", { exact: true })).toBeVisible();
+
+  await row.getByRole("button", { name: "Make Anita Rao a manager" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Make manager" }).click();
+  await expect(page.getByText("Anita Rao is now a manager.")).toBeVisible();
+  await expect(row.getByText("Manager", { exact: true })).toBeVisible();
+
+  // She can invite now, but not change or remove anyone.
+  await open(hers, "/settings");
+  await expect(team(hers).getByLabel("Invite someone by email")).toBeVisible();
+  await expect(team(hers).getByText("Only the owner can change someone’s role or remove them.")).toBeVisible();
+  await expect(team(hers).getByRole("button", { name: /^(Make|Remove) / })).toHaveCount(0);
+
+  await row.getByRole("button", { name: "Remove Anita Rao from the team" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Remove from team" }).click();
+  await expect(page.getByText("Anita Rao was removed from the team.")).toBeVisible();
+  await expect(row).toHaveCount(0);
+
+  // She is out of this team, and still has her own workspace.
+  await open(hers, "/settings");
+  await expect(hers.getByRole("button", { name: /Switch workspace/ })).toHaveCount(0);
+  await expect(team(hers).getByText(owner.email)).toHaveCount(0);
+  expect(errors, "script errors").toEqual([]);
+  await hers.context().close();
+});

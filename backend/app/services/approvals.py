@@ -184,6 +184,20 @@ async def release_contact_assignments(db, contact: BrandContact, *, reason: str)
     return len(posts)
 
 
+async def release_manager_assignments(db, *, workspace_id: UUID, user_id: UUID, reason: str) -> int:
+    """Pending posts in this workspace assigned to this person move to "any
+    manager", at once: they were removed or are no longer a manager."""
+    posts = (await db.scalars(
+        select(Post).join(Brand, Brand.id == Post.brand_id)
+        .where(Brand.workspace_id == workspace_id, Post.assigned_approver_id == user_id,
+               Post.status == PostStatus.PENDING_APPROVAL)
+        .with_for_update(of=Post)
+    )).all()
+    for post in posts:
+        release_one(db, post, workspace_id=workspace_id, reason=reason)
+    return len(posts)
+
+
 def release_one(db, post: Post, *, workspace_id: UUID, reason: str, overdue: bool = False) -> None:
     """Shared by the API (async) and the Beat sweeps (sync): only add()s.
     `overdue`: the reviewer didn't answer by the deadline (brand setting),
@@ -216,6 +230,14 @@ def _queue_approval_emails(db, recipients, *, workspace: Workspace, kind: str, h
         mailer.queue(db, kind=kind, to=to, subject=subject, text=text, workspace_id=workspace.id, post_id=post_id)
 
 
+def _in_team(workspace_id: UUID, user_ids):
+    """Only people still in the workspace: a post outlives its author's
+    membership, and someone who was removed must not be emailed about it."""
+    return select(WorkspaceMember.user_id).where(
+        WorkspaceMember.workspace_id == workspace_id,
+        WorkspaceMember.user_id.in_({u for u in user_ids if u is not None}))
+
+
 async def email_users(db, *, workspace: Workspace, user_ids, kind: str, headline: str, post_id: UUID,
                       exclude: UUID | None = None) -> None:
     """The email twin of notify(): same people, minus those who switched
@@ -225,7 +247,8 @@ async def email_users(db, *, workspace: Workspace, user_ids, kind: str, headline
 
     if not (await get_feature(db, workspace.id, "email_notifications")).enabled:
         return
-    recipients = await mailer.user_recipients(db, user_ids, exclude=exclude)
+    team = (await db.scalars(_in_team(workspace.id, user_ids))).all()
+    recipients = await mailer.user_recipients(db, team, exclude=exclude)
     _queue_approval_emails(db, recipients, workspace=workspace, kind=kind, headline=headline, post_id=post_id)
 
 
@@ -233,5 +256,6 @@ def email_users_sync(db, *, workspace: Workspace, user_ids, kind: str, headline:
     """Worker version. The caller has already checked the plan feature."""
     from app.services import email as mailer
 
-    recipients = mailer.user_recipients_sync(db, user_ids)
+    team = db.scalars(_in_team(workspace.id, user_ids)).all()
+    recipients = mailer.user_recipients_sync(db, team)
     _queue_approval_emails(db, recipients, workspace=workspace, kind=kind, headline=headline, post_id=post_id)

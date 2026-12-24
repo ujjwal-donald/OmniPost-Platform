@@ -61,7 +61,7 @@ export function WorkspacesPage() {
         title="Workspaces"
         accent="Customers"
         lede="Every customer workspace. Workspaces are never deleted here: suspend one instead, so its posts and media stay."
-        actions={<button className="btn btn--primary" type="button" onClick={create}>New workspace</button>}
+        actions={<button className="btn btn--primary" type="button" onClick={create} disabled={plans.isPending}>New workspace</button>}
       />
       <form className="toolbar" role="search" aria-label="Filter workspaces" onSubmit={(e: FormEvent) => { e.preventDefault(); update({ q: term.trim() }); }}>
         <div className="field field--grow">
