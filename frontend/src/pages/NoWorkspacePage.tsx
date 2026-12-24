@@ -62,6 +62,9 @@ export function NoWorkspacePage() {
             <Link to="/admin">Staff console</Link>
           </Button>
         )}
+        <Button asChild variant="link" className="text-accent-foreground">
+          <Link to="/profile">Your profile</Link>
+        </Button>
         <Button variant="link" className="text-accent-foreground" onClick={() => void logout()}>Sign out</Button>
       </div>
     </AuthLayout>

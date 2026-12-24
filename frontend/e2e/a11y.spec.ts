@@ -40,7 +40,7 @@ test("customer screens, dark and light", async ({ page, request }) => {
   await signIn(page, a);
   for (const theme of ["dark", "light"]) {
     expect((await request.patch("/api/v1/auth/me", { headers, data: { theme_preference: theme } })).status()).toBe(200);
-    for (const path of ["/", "/posts", `/posts/${postId}`, `/posts/new?brand=${brandId}`, "/calendar", "/templates", "/accounts", "/brands", "/reports", "/settings"]) {
+    for (const path of ["/", "/posts", `/posts/${postId}`, `/posts/new?brand=${brandId}`, "/calendar", "/templates", "/accounts", "/brands", "/reports", "/settings", "/profile"]) {
       await open(page, path);
       expect(await problems(page), `${theme} ${path}`).toEqual([]);
     }

@@ -20,6 +20,9 @@ type AuthContextValue = {
   setThemePreference: (theme: Theme) => void;
   /** "Email me about approvals": saved to the account. */
   setEmailNotifications: (on: boolean) => Promise<void>;
+  setFullName: (name: string) => Promise<void>;
+  /** Signs out every other device; this one continues with the session it gets back. */
+  changePassword: (current: string, next: string) => Promise<void>;
 };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -120,9 +123,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser((u) => (u ? { ...u, email_notifications: updated.email_notifications } : u));
   }, []);
 
+  const setFullName = useCallback(async (name: string) => {
+    const updated = await authApi.updateMe({ full_name: name });
+    setUser((u) => (u ? { ...u, full_name: updated.full_name } : u));
+  }, []);
+
+  const changePassword = useCallback(async (current: string, next: string) => {
+    const session = await authApi.changePassword(current, next);
+    setAccessToken(session.access_token); // the old one stopped working
+  }, []);
+
   const value = useMemo(
-    () => ({ status, user, login, register, adopt, logout, setThemePreference, setEmailNotifications }),
-    [status, user, login, register, adopt, logout, setThemePreference, setEmailNotifications],
+    () => ({ status, user, login, register, adopt, logout, setThemePreference, setEmailNotifications, setFullName, changePassword }),
+    [status, user, login, register, adopt, logout, setThemePreference, setEmailNotifications, setFullName, changePassword],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

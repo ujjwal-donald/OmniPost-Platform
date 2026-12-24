@@ -209,6 +209,16 @@ def password_reset_email(*, to: Recipient, link: str, hours: int) -> tuple[str, 
     return subject, text
 
 
+def password_changed_email(*, to: Recipient) -> tuple[str, str]:
+    """Tells the owner of the address, in case it wasn't them. No link: a
+    "click here" in a security warning is what phishing looks like."""
+    subject = f"Your {settings.PRODUCT_NAME} password was changed"
+    text = (f"Hi {to.first_name},\n\nThe password for your {settings.PRODUCT_NAME} login was just changed, and every "
+            "other device was signed out.\n\nIf this was you, there is nothing to do. If it wasn't, open the sign-in "
+            "page, choose \"Forgot password?\" to set a new one, and tell your workspace owner.")
+    return subject, text
+
+
 def team_invitation_email(*, to: Recipient, inviter: str, team: str, role: str, link: str,
                           hours: int) -> tuple[str, str]:
     """Goes to people who may never have heard of us: say who is asking, and

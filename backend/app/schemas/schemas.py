@@ -149,6 +149,21 @@ class SetPasswordRequest(BaseModel):
         return v
 
 
+class ChangePasswordRequest(BaseModel):
+    """Signed in: the current password proves it is really them."""
+    current_password: str = Field(..., min_length=1, max_length=1000)
+    new_password: str
+
+    @field_validator("new_password")
+    @classmethod
+    def password_strength(cls, v: str) -> str:
+        if len(v) < 8:
+            raise ValueError("Password must be at least 8 characters long")
+        if len(v.encode("utf-8")) > 72:
+            raise ValueError("Password must be at most 72 bytes")
+        return v
+
+
 class LoginRequest(BaseModel):
     email: EmailStr
     password: str
@@ -176,16 +191,26 @@ class UserResponse(BaseModel):
 
 
 class UserPreferencesUpdate(BaseModel):
-    """PATCH /auth/me — the caller's own preferences. Omit a field to keep it."""
+    """PATCH /auth/me — the caller's own name and preferences. Omit a field to
+    keep it. Never the email: it is the sign-in name and must be proved first."""
+    full_name: Optional[str] = Field(None, max_length=NAME_MAX)
     theme_preference: Optional[ThemePreference] = None
     email_notifications: Optional[bool] = None
 
     model_config = {"extra": "forbid"}
 
-    @field_validator("theme_preference", "email_notifications", mode="before")
+    @field_validator("theme_preference", "email_notifications", "full_name", mode="before")
     @classmethod
     def no_null(cls, v, info):
         return _reject_null(v, info.field_name)
+
+    @field_validator("full_name")
+    @classmethod
+    def name_not_empty(cls, v: str) -> str:
+        v = v.strip()
+        if not v:
+            raise ValueError("Full name cannot be empty")
+        return v
 
 
 class AuthResponse(BaseModel):

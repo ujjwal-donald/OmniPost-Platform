@@ -81,7 +81,7 @@ The full, current list is [known_limitations.md](../known_limitations.md). In sh
 |---|---|
 | **AI content** | Generate and edit captions, hashtags, CTAs and post ideas from the brand profile; AI image generation; usage counted per generation for credits. AI output always goes through the same approval workflow — it cannot bypass it. |
 | **Richer publishing** | Instagram carousels, Reels and Stories; Facebook posts with several photos; video publishing |
-| **Team administration** | Profile editing. Done: invitations by email; the owner removes people and changes roles (24 December 2026) |
+| **Team administration** | Changing an email address. Done: invitations by email; the owner removes people and changes roles; a profile page for your own name and password (24 December 2026) |
 | **Workflow** | Multi-level approvals, bulk scheduling, comments on posts |
 | **Insights** | Post performance analytics, calendar analytics |
 | **Billing** | Charging for plans, and credits built on the existing usage log |

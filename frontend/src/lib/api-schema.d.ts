@@ -173,11 +173,32 @@ export interface paths {
         head?: never;
         /**
          * Update My Preferences
-         * @description Update the caller's own preferences (theme, approval emails). Only ever
+         * @description Update the caller's own name and preferences (theme, approval emails). Only ever
          *     touches the authenticated user's row — there is no user id in the path to
          *     tamper with.
          */
         patch: operations["update_my_preferences_api_v1_auth_me_patch"];
+        trace?: never;
+    };
+    "/api/v1/auth/change-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Change Password
+         * @description The signed-in person replaces their own password. Every other device is
+         *     signed out; this one carries on with a new session.
+         */
+        post: operations["change_password_api_v1_auth_change_password_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/workspaces": {
@@ -3762,6 +3783,16 @@ export interface components {
             /** Published */
             published: components["schemas"]["PublishedEntry"][];
         };
+        /**
+         * ChangePasswordRequest
+         * @description Signed in: the current password proves it is really them.
+         */
+        ChangePasswordRequest: {
+            /** Current Password */
+            current_password: string;
+            /** New Password */
+            new_password: string;
+        };
         /** ConnectStartResponse */
         ConnectStartResponse: {
             /** Authorization Url */
@@ -5096,9 +5127,12 @@ export interface components {
         };
         /**
          * UserPreferencesUpdate
-         * @description PATCH /auth/me — the caller's own preferences. Omit a field to keep it.
+         * @description PATCH /auth/me — the caller's own name and preferences. Omit a field to
+         *     keep it. Never the email: it is the sign-in name and must be proved first.
          */
         UserPreferencesUpdate: {
+            /** Full Name */
+            full_name?: string | null;
             theme_preference?: components["schemas"]["ThemePreference"] | null;
             /** Email Notifications */
             email_notifications?: boolean | null;
@@ -5531,6 +5565,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UserResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    change_password_api_v1_auth_change_password_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangePasswordRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthResponse"];
                 };
             };
             /** @description Validation Error */

@@ -21,6 +21,7 @@ const AccountsPage = lazy(() => import("@/pages/AccountsPage").then((m) => ({ de
 const BrandsPage = lazy(() => import("@/pages/BrandsPage").then((m) => ({ default: m.BrandsPage })));
 const ReportsPage = lazy(() => import("@/pages/ReportsPage").then((m) => ({ default: m.ReportsPage })));
 const SettingsPage = lazy(() => import("@/pages/SettingsPage").then((m) => ({ default: m.SettingsPage })));
+const ProfilePage = lazy(() => import("@/pages/ProfilePage").then((m) => ({ default: m.ProfilePage })));
 const SetPasswordPage = lazy(() => import("@/pages/auth/SetPasswordPage").then((m) => ({ default: m.SetPasswordPage })));
 const JoinPage = lazy(() => import("@/pages/JoinPage").then((m) => ({ default: m.JoinPage })));
 const NoWorkspacePage = lazy(() => import("@/pages/NoWorkspacePage").then((m) => ({ default: m.NoWorkspacePage })));
@@ -65,6 +66,7 @@ function RequireAuth({ children }: { children: ReactNode }) {
  * from their only team), say so instead of showing screens that can't work. */
 function RequireWorkspace({ children }: { children: ReactNode }) {
   const { workspaces, isLoading, isError, retry } = useWorkspace();
+  const { pathname } = useLocation();
   if (isLoading) return <FullPageLoading />;
   if (isError) {
     return (
@@ -73,7 +75,10 @@ function RequireWorkspace({ children }: { children: ReactNode }) {
       </main>
     );
   }
-  if (workspaces.length === 0) return <Suspense fallback={<FullPageLoading />}><NoWorkspacePage /></Suspense>;
+  if (workspaces.length === 0) {
+    // Your own name and password are yours, team or not (staff are never in one).
+    return <Suspense fallback={<FullPageLoading />}>{pathname === "/profile" ? <ProfilePage standalone /> : <NoWorkspacePage />}</Suspense>;
+  }
   return children;
 }
 
@@ -153,6 +158,7 @@ export default function App() {
         <Route path="brands" element={page(<BrandsPage />)} />
         <Route path="reports" element={page(<ReportsPage />)} />
         <Route path="settings" element={page(<SettingsPage />)} />
+        <Route path="profile" element={page(<ProfilePage />)} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

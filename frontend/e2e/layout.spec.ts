@@ -30,6 +30,7 @@ test.describe("signed-in screens fit the screen", () => {
     ["/accounts", /Social Accounts/],
     ["/brands", /Your Brands/],
     ["/settings", /^Settings/],
+    ["/profile", /Your profile/],
   ];
   for (const [path, heading] of screens) {
     test(path, async ({ page, request }) => {

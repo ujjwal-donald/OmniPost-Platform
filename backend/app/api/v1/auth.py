@@ -11,7 +11,7 @@ import hmac as hmac_mod
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
@@ -29,7 +29,7 @@ from app.db.session import get_db
 from app.core.rate_limit import _hit as rate_hit
 from app.models import AuditAction, RefreshToken, SetupTokenPurpose, User, UserSetupToken
 from app.schemas.schemas import (
-    AccessTokenResponse, AuthResponse, ForgotPasswordRequest, LoginRequest, MessageResponse,
+    AccessTokenResponse, AuthResponse, ChangePasswordRequest, ForgotPasswordRequest, LoginRequest, MessageResponse,
     RegisterRequest, SetPasswordRequest, UserPreferencesUpdate, UserResponse,
 )
 from app.services import accounts
@@ -314,7 +314,7 @@ async def update_my_preferences(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Update the caller's own preferences (theme, approval emails). Only ever
+    """Update the caller's own name and preferences (theme, approval emails). Only ever
     touches the authenticated user's row — there is no user id in the path to
     tamper with."""
     def plain(value):
@@ -335,3 +335,52 @@ async def update_my_preferences(
     await db.commit()
     await db.refresh(current_user)
     return UserResponse.model_validate(current_user)
+
+
+@router.post("/change-password", response_model=AuthResponse)
+async def change_password(req: ChangePasswordRequest, request: Request, response: Response,
+                          current_user: User = Depends(get_current_user),
+                          db: AsyncSession = Depends(get_db)):
+    """The signed-in person replaces their own password. Every other device is
+    signed out; this one carries on with a new session."""
+    # A stolen session must not become a way to guess the password.
+    try:
+        allowed, retry_after = await rate_hit(f"pwchange:{current_user.id}", 5, 900)
+    except Exception:  # noqa: BLE001 — Redis down: like sign-in, availability wins
+        allowed, retry_after = True, 0
+    if not allowed:
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Too many tries. Wait 15 minutes and try again.",
+                            headers={"Retry-After": str(retry_after)})
+    # 400, not 401: the session is fine, and the web app answers 401 by refreshing it.
+    if not await verify_password_async(req.current_password, current_user.password_hash):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Your current password isn't right.")
+    if req.new_password == req.current_password:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Choose a password that is different from the current one.")
+
+    current_user.password_hash = await hash_password_async(req.new_password)
+    current_user.sessions_valid_after = datetime.now(timezone.utc)
+    await db.execute(
+        update(RefreshToken).where(RefreshToken.user_id == current_user.id, RefreshToken.is_revoked == False)  # noqa: E712
+        .values(is_revoked=True)
+    )
+    # A reset link still lying in an inbox could undo this change.
+    await db.execute(delete(UserSetupToken).where(
+        UserSetupToken.user_id == current_user.id, UserSetupToken.used_at.is_(None)))
+    raw_refresh, record = _new_refresh_record(request, current_user.id)
+    db.add(record)
+    record_audit_event(
+        db, action=AuditAction.UPDATE, entity_type="User", entity_id=current_user.id,
+        workspace_id=None, user_id=current_user.id, user_email=current_user.email, user_name=current_user.full_name,
+        changes={"after": {"password": "changed by the user"}}, ip_address=client_ip(request),
+        user_agent=request.headers.get("user-agent"),
+    )
+    to = mailer.Recipient(current_user.email, current_user.full_name)
+    subject, text = mailer.password_changed_email(to=to)
+    mailer.queue(db, kind="password_changed", to=to, subject=subject, text=text)
+    await db.commit()
+    await db.refresh(current_user)
+    mailer.kick()
+
+    _set_auth_cookies(response, raw_refresh)
+    return AuthResponse(user=UserResponse.model_validate(current_user),
+                        access_token=create_access_token(str(current_user.id)))

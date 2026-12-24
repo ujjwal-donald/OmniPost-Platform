@@ -228,5 +228,7 @@ export const authApi = {
     }),
   logout: () => api<Schemas["MessageResponse"]>("/auth/logout", { method: "POST", csrf: true, noRefresh: true }),
   me: () => api<User>("/auth/me"),
+  changePassword: (current_password: string, new_password: string) =>
+    api<Schemas["AuthResponse"]>("/auth/change-password", { method: "POST", body: { current_password, new_password } }),
   updateMe: (body: Schemas["UserPreferencesUpdate"]) => api<User>("/auth/me", { method: "PATCH", body }),
 };

@@ -121,6 +121,7 @@ export function AdminShell() {
               <b>{user?.full_name}</b>
               {overview.data && <span className="mono" title="The PostgreSQL role this API runs as">{overview.data.database_role}</span>}
             </div>
+            <Link className="btn btn--ghost" to="/profile">Your profile</Link>
             <button className="btn btn--ghost" type="button" onClick={() => void logout()}>Sign out</button>
           </div>
         </aside>

@@ -18,6 +18,7 @@ import {
   ShieldCheck,
   SquarePen,
   Sun,
+  UserRound,
   type LucideIcon,
 } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
@@ -160,6 +161,11 @@ function AccountMenu({ side, wide = false }: { side: "right" | "bottom"; wide?: 
           </DropdownMenuRadioItem>
         </DropdownMenuRadioGroup>
         <DropdownMenuSeparator />
+        <DropdownMenuItem asChild>
+          <Link to="/profile">
+            <UserRound aria-hidden="true" /> Your profile
+          </Link>
+        </DropdownMenuItem>
         {user?.platform_role === "super_admin" && (
           <DropdownMenuItem asChild>
             <Link to="/admin">
