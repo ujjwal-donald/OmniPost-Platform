@@ -19,6 +19,7 @@ celery_app = Celery(
         "app.workers.tasks.monitoring",
         "app.workers.tasks.email",
         "app.workers.tasks.usage",
+        "app.workers.tasks.metrics",
     ],
 )
 
@@ -93,6 +94,11 @@ celery_app.conf.update(
         "check-publishing-health": {
             "task": "app.workers.tasks.monitoring.check_publishing_health",
             "schedule": 5 * 60.0,
+        },
+        # Views, likes, comments... of posts that reached the next age to be read.
+        "collect-post-metrics": {
+            "task": "app.workers.tasks.metrics.collect_post_metrics",
+            "schedule": 15 * 60.0,
         },
         # Yesterday's usage into usage_daily, and the staff alerts it raises.
         # 00:30 UTC = 06:00 in India, before anyone opens the staff console.

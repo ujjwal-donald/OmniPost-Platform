@@ -79,6 +79,10 @@ FEATURES: tuple[FeatureDef, ...] = (
     # ── Reports (0017) ────────────────────────────────────────────────
     FeatureDef("branded_reports", "Monthly brand reports",
                "A monthly report for each brand, with the agency's logo, to print or save as PDF.", _BOOL, "Reports"),
+    FeatureDef("post_analytics", "Performance numbers",
+               "Views, likes, comments and shares of published posts, an Analytics page, and the same "
+               "numbers in the monthly report. Needs Meta's approval before real accounts have numbers.",
+               _BOOL, "Reports", global_enabled=False),
     # ── Media ─────────────────────────────────────────────────────────
     FeatureDef("video_uploads", "Video uploads",
                "Attach videos to posts (images are always allowed).", _BOOL, "Media"),

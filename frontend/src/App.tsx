@@ -19,6 +19,7 @@ const CalendarPage = lazy(() => import("@/pages/CalendarPage").then((m) => ({ de
 const TemplatesPage = lazy(() => import("@/pages/TemplatesPage").then((m) => ({ default: m.TemplatesPage })));
 const AccountsPage = lazy(() => import("@/pages/AccountsPage").then((m) => ({ default: m.AccountsPage })));
 const BrandsPage = lazy(() => import("@/pages/BrandsPage").then((m) => ({ default: m.BrandsPage })));
+const AnalyticsPage = lazy(() => import("@/pages/AnalyticsPage").then((m) => ({ default: m.AnalyticsPage })));
 const ReportsPage = lazy(() => import("@/pages/ReportsPage").then((m) => ({ default: m.ReportsPage })));
 const SettingsPage = lazy(() => import("@/pages/SettingsPage").then((m) => ({ default: m.SettingsPage })));
 const ProfilePage = lazy(() => import("@/pages/ProfilePage").then((m) => ({ default: m.ProfilePage })));
@@ -157,6 +158,7 @@ export default function App() {
         <Route path="social-accounts" element={page(<AccountsPage />)} />
         <Route path="brands" element={page(<BrandsPage />)} />
         <Route path="reports" element={page(<ReportsPage />)} />
+        <Route path="analytics" element={page(<AnalyticsPage />)} />
         <Route path="settings" element={page(<SettingsPage />)} />
         <Route path="profile" element={page(<ProfilePage />)} />
       </Route>

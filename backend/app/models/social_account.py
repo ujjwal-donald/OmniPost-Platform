@@ -1,7 +1,7 @@
 import uuid
 
 from sqlalchemy import (
-    Boolean, Column, DateTime, ForeignKey, Index, Integer,
+    BigInteger, Boolean, Column, DateTime, ForeignKey, Index, Integer,
     String, Text, UniqueConstraint, func, text,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
@@ -71,3 +71,24 @@ class PublishJob(Base):
 
     post = relationship("Post", back_populates="publish_jobs")
     social_account = relationship("SocialAccount", back_populates="publish_jobs")
+
+
+class PostMetricSnapshot(Base):
+    """A published post's numbers at one age (0020). Counts only: never names,
+    comment text or raw platform answers. NULL = the platform didn't say;
+    `error` = it was asked at this age and gave nothing."""
+    __tablename__ = "post_metric_snapshots"
+    __table_args__ = (UniqueConstraint("publish_job_id", "stage", name="uq_post_metric_job_stage"),)
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    publish_job_id = Column(UUID(as_uuid=True), ForeignKey("publish_jobs.id", ondelete="CASCADE"), nullable=False)
+    stage = Column(String(8), nullable=False)
+    fetched_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    views = Column(BigInteger, nullable=True)
+    reach = Column(BigInteger, nullable=True)
+    likes = Column(BigInteger, nullable=True)
+    comments = Column(BigInteger, nullable=True)
+    shares = Column(BigInteger, nullable=True)
+    saves = Column(BigInteger, nullable=True)
+    clicks = Column(BigInteger, nullable=True)
+    error = Column(String(20), nullable=True)

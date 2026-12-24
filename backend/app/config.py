@@ -90,6 +90,10 @@ class Settings(BaseSettings):
     # 2027-01-21). v26.0 was the latest on 2026-12-02; the v22-v26 changelogs
     # change none of the login, Pages or Instagram publishing calls we make.
     META_GRAPH_API_VERSION: str = "v26.0"  # config, never hardcoded in adapters
+    # Performance numbers (services/insights.py). Switch on only after Meta has
+    # approved read_insights and instagram_manage_insights: it adds them to the
+    # Facebook login, which can fail while they are not approved.
+    META_INSIGHTS_ENABLED: bool = False
     META_REDIRECT_URI: str = "http://localhost:8000/api/v1/social/callback/facebook"
 
     # --- LinkedIn ---

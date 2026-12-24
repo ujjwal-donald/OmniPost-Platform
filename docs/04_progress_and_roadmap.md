@@ -83,6 +83,6 @@ The full, current list is [known_limitations.md](../known_limitations.md). In sh
 | **Richer publishing** | Instagram carousels, Reels and Stories; Facebook posts with several photos; video publishing |
 | **Team administration** | Changing an email address. Done: invitations by email; the owner removes people and changes roles; a profile page for your own name and password (24 December 2026) |
 | **Workflow** | Multi-level approvals, bulk scheduling, comments on posts |
-| **Insights** | Post performance analytics, calendar analytics |
+| **Insights** | Built, waiting for Meta's approval (24 December 2026): numbers per post, Analytics page, numbers in the monthly report. Later: LinkedIn and X numbers, followers, calendar analytics |
 | **Billing** | Charging for plans, and credits built on the existing usage log |
 | **Production readiness** | Tested backup restore, monitoring and alerting, encrypted connections to the database and Redis, private storage bucket, load testing |

@@ -32,6 +32,7 @@ x-backend: &backend
     ALLOWED_ORIGINS: '["https://${DOMAIN}", "https://${SITE_DOMAIN}"]'
     META_APP_ID: ${META_APP_ID:-}
     META_APP_SECRET: ${META_APP_SECRET:-}
+    META_INSIGHTS_ENABLED: ${META_INSIGHTS_ENABLED:-false}
     META_REDIRECT_URI: https://${DOMAIN}/api/v1/social/callback/facebook
     LINKEDIN_CLIENT_ID: ${LINKEDIN_CLIENT_ID:-}
     LINKEDIN_CLIENT_SECRET: ${LINKEDIN_CLIENT_SECRET:-}

@@ -26,7 +26,7 @@ const message = (e: unknown) => (e instanceof ApiError ? e.message : "That did n
 export function ProfilePage({ standalone = false }: { standalone?: boolean }) {
   const { user } = useAuth();
   const staff = user?.platform_role === "super_admin";
-  const grid = (
+  return (
     <BentoGrid>
       <div className="md:col-span-12">
         <PageHeader
@@ -45,7 +45,6 @@ export function ProfilePage({ standalone = false }: { standalone?: boolean }) {
       <Password />
     </BentoGrid>
   );
-  return standalone ? <main className="min-h-svh">{grid}</main> : grid;
 }
 
 function Details() {

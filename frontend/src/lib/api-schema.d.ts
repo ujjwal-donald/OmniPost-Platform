@@ -553,6 +553,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/posts/{post_id}/metrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Post Metrics
+         * @description The numbers of one post, per account it was published to.
+         */
+        get: operations["post_metrics_api_v1_posts__post_id__metrics_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace_id}/analytics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Workspace Analytics
+         * @description How the posts published in the last `days` days did, with their newest numbers.
+         */
+        get: operations["workspace_analytics_api_v1_workspaces__workspace_id__analytics_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/brands/{brand_id}/posts": {
         parameters: {
             query?: never;
@@ -3265,6 +3305,27 @@ export interface components {
             /** Plan Key */
             plan_key?: string | null;
         };
+        /** AnalyticsResponse */
+        AnalyticsResponse: {
+            /** Days */
+            days: number;
+            /**
+             * Starts At
+             * Format: date-time
+             */
+            starts_at: string;
+            /** Posts */
+            posts: number;
+            totals: components["schemas"]["NumbersTotal"];
+            /** Channels */
+            channels: components["schemas"]["ChannelNumbers"][];
+            /** Weekdays */
+            weekdays: components["schemas"]["WeekdayNumbers"][];
+            /** Top Posts */
+            top_posts: components["schemas"]["TopPost"][];
+            /** Reconnect */
+            reconnect: string[];
+        };
         /** ApprovalLinkCreate */
         ApprovalLinkCreate: {
             /** Contact Id */
@@ -3793,6 +3854,25 @@ export interface components {
             /** New Password */
             new_password: string;
         };
+        /** ChannelNumbers */
+        ChannelNumbers: {
+            /** Placements */
+            placements: number;
+            /** Measured */
+            measured: number;
+            /** Views */
+            views?: number | null;
+            /** Likes */
+            likes?: number | null;
+            /** Comments */
+            comments?: number | null;
+            /** Shares */
+            shares?: number | null;
+            /** Saves */
+            saves?: number | null;
+            /** Platform */
+            platform: string;
+        };
         /** ConnectStartResponse */
         ConnectStartResponse: {
             /** Authorization Url */
@@ -4251,6 +4331,7 @@ export interface components {
             publishing: components["schemas"]["ReportPublishing"];
             /** Posts */
             posts: components["schemas"]["ReportPost"][];
+            performance?: components["schemas"]["NumbersTotal"] | null;
         };
         /** NewLinkResponse */
         NewLinkResponse: {
@@ -4308,6 +4389,27 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+        };
+        /**
+         * NumbersTotal
+         * @description Added up over `measured` of `placements` (a post on one account).
+         *     Reach is left out: the same person counts once per post, so a sum is wrong.
+         */
+        NumbersTotal: {
+            /** Placements */
+            placements: number;
+            /** Measured */
+            measured: number;
+            /** Views */
+            views?: number | null;
+            /** Likes */
+            likes?: number | null;
+            /** Comments */
+            comments?: number | null;
+            /** Shares */
+            shares?: number | null;
+            /** Saves */
+            saves?: number | null;
         };
         /** PendingSetupLink */
         PendingSetupLink: {
@@ -4398,6 +4500,54 @@ export interface components {
             height?: number | null;
             /** Duration Seconds */
             duration_seconds?: number | null;
+        };
+        /**
+         * PostNumbers
+         * @description What the platform last told us. None = it doesn't give this number.
+         */
+        PostNumbers: {
+            /**
+             * Fetched At
+             * Format: date-time
+             */
+            fetched_at: string;
+            /** Views */
+            views?: number | null;
+            /** Reach */
+            reach?: number | null;
+            /** Likes */
+            likes?: number | null;
+            /** Comments */
+            comments?: number | null;
+            /** Shares */
+            shares?: number | null;
+            /** Saves */
+            saves?: number | null;
+            /** Clicks */
+            clicks?: number | null;
+        };
+        /** PostPlacementNumbers */
+        PostPlacementNumbers: {
+            /**
+             * Job Id
+             * Format: uuid
+             */
+            job_id: string;
+            /** Platform */
+            platform: string;
+            /** Account Name */
+            account_name?: string | null;
+            /**
+             * Published At
+             * Format: date-time
+             */
+            published_at: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "ok" | "pending" | "reconnect" | "not_offered" | "too_few" | "unavailable";
+            numbers?: components["schemas"]["PostNumbers"] | null;
         };
         /** PostResponse */
         PostResponse: {
@@ -4753,6 +4903,7 @@ export interface components {
              * Format: date-time
              */
             published_at: string;
+            numbers?: components["schemas"]["PostNumbers"] | null;
         };
         /** ReportPost */
         ReportPost: {
@@ -5038,6 +5189,31 @@ export interface components {
          * @enum {string}
          */
         ThemePreference: "light" | "dark" | "system";
+        /** TopPost */
+        TopPost: {
+            /**
+             * Post Id
+             * Format: uuid
+             */
+            post_id: string;
+            /** Title */
+            title?: string | null;
+            /** Caption */
+            caption: string;
+            /** Brand Name */
+            brand_name: string;
+            /**
+             * Published At
+             * Format: date-time
+             */
+            published_at: string;
+            /** Platforms */
+            platforms: string[];
+            /** Views */
+            views: number;
+            /** Interactions */
+            interactions: number;
+        };
         /** TransferOwnership */
         TransferOwnership: {
             /** Reason */
@@ -5194,6 +5370,15 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /** WeekdayNumbers */
+        WeekdayNumbers: {
+            /** Weekday */
+            weekday: number;
+            /** Posts */
+            posts: number;
+            /** Average Views */
+            average_views: number;
         };
         /** WorkspaceCreate */
         WorkspaceCreate: {
@@ -6477,6 +6662,74 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MonthlyReportResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_metrics_api_v1_posts__post_id__metrics_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                post_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PostPlacementNumbers"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    workspace_analytics_api_v1_workspaces__workspace_id__analytics_get: {
+        parameters: {
+            query?: {
+                /** @description 7, 30 or 90 */
+                days?: number;
+                brand_id?: string | null;
+                /** @description IANA time zone that decides the weekday */
+                tz?: string;
+            };
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnalyticsResponse"];
                 };
             };
             /** @description Validation Error */

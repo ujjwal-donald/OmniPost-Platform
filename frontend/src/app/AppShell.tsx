@@ -1,6 +1,7 @@
 import {
   Briefcase,
   CalendarDays,
+  ChartColumn,
   Check,
   ChevronsUpDown,
   FileText,
@@ -39,7 +40,7 @@ import { accountHealth } from "@/lib/accountHealth";
 import { useAuth } from "@/lib/auth";
 import { brandStyle, initials } from "@/lib/brandColor";
 import { ROLE_LABEL } from "@/lib/format";
-import { platformEnabled, useAccounts, useFeatureOff, useFeatures, useMyRole, useWorkspacePosts } from "@/lib/queries";
+import { featureEnabled, platformEnabled, useAccounts, useFeatureOff, useFeatures, useMyRole, useWorkspacePosts } from "@/lib/queries";
 import { useTheme, type Theme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 import { ALL_BRANDS, useWorkspace } from "@/lib/workspace";
@@ -57,10 +58,11 @@ const NAV: NavItem[] = [
   { to: "/accounts", label: "Social accounts", short: "Accounts", icon: Link2 },
   { to: "/brands", label: "Brands", icon: Briefcase },
   { to: "/reports", label: "Reports", icon: FileText },
+  { to: "/analytics", label: "Analytics", icon: ChartColumn },
 ];
 const SETTINGS: NavItem = { to: "/settings", label: "Settings", icon: Settings2 };
 const PHONE_BAR = [NAV[0]!, NAV[1]!, NAV[2]!, NAV[4]!];
-const PHONE_MORE = [NAV[3]!, NAV[5]!, NAV[6]!, SETTINGS];
+const PHONE_MORE = [NAV[3]!, NAV[5]!, NAV[6]!, NAV[7]!, SETTINGS];
 
 /**
  * Initials on an avatar or tile, drawn by CSS: decorative, since the button
@@ -75,8 +77,15 @@ function Initials({ text }: { text: string }) {
 function usePlanNav(): <T extends { to: string }>(items: T[]) => T[] {
   const templatesOff = useFeatureOff("caption_templates");
   const reportsOff = useFeatureOff("branded_reports");
+  // Not released to everyone yet: it appears once we know it is on, instead of vanishing.
+  const analyticsOn = featureEnabled(useFeatures().data, "post_analytics") === true;
   return (items) =>
-    items.filter((item) => !(templatesOff && item.to === "/templates") && !(reportsOff && item.to === "/reports"));
+    items.filter(
+      (item) =>
+        !(templatesOff && item.to === "/templates") &&
+        !(reportsOff && item.to === "/reports") &&
+        (analyticsOn || item.to !== "/analytics"),
+    );
 }
 
 const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
@@ -445,6 +454,7 @@ function Sidebar() {
     { to: "/calendar", label: "Calendar", icon: CalendarDays, active: under("/calendar") },
     { to: "/templates", label: "Templates", icon: LayoutTemplate, active: under("/templates") },
     { to: "/reports", label: "Reports", icon: FileText, active: under("/reports") },
+    { to: "/analytics", label: "Analytics", icon: ChartColumn, active: under("/analytics") },
   ];
   const accountsActive = under("/accounts") || under("/social-accounts");
   const workspaceItems: SideItem[] = [

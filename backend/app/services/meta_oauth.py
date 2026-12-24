@@ -87,6 +87,7 @@ def facebook_authorization_url(state: str) -> str:
     scopes = ",".join([
         "pages_show_list", "pages_manage_posts", "pages_read_engagement", "business_management",
         "instagram_basic", "instagram_content_publish",
+        *(["read_insights", "instagram_manage_insights"] if settings.META_INSIGHTS_ENABLED else []),
     ])
     return (
         f"https://www.facebook.com/{settings.META_GRAPH_API_VERSION}/dialog/oauth"

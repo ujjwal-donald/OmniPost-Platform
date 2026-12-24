@@ -20,6 +20,7 @@ def init_error_reporting(component: str) -> bool:
     if not settings.SENTRY_DSN:
         return False
     import sentry_sdk
+    from sentry_sdk.integrations.httpx import HttpxIntegration
     from sentry_sdk.scrubber import DEFAULT_DENYLIST, EventScrubber
 
     sentry_sdk.init(
@@ -30,6 +31,8 @@ def init_error_reporting(component: str) -> bool:
         max_request_body_size="never",
         event_scrubber=EventScrubber(denylist=[*DEFAULT_DENYLIST, "refresh_token", "fernet", "access_token_encrypted"]),
         traces_sample_rate=settings.SENTRY_TRACES_SAMPLE_RATE,
+        # It would send request addresses along, and with them access tokens (see app/__init__.py).
+        disabled_integrations=[HttpxIntegration()],
     )
     sentry_sdk.set_tag("component", component)
     logger.info("error reporting on (component=%s)", component)

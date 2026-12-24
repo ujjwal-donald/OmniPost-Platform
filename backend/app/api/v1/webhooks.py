@@ -12,11 +12,11 @@ import logging
 import uuid
 
 from fastapi import APIRouter, Form, HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import delete, or_, select
 
 from app.config import settings
 from app.db.session import get_async_session_factory
-from app.models import AuditAction, SocialAccount, SocialPlatform
+from app.models import AuditAction, PostMetricSnapshot, PublishJob, SocialAccount, SocialPlatform
 from app.services.audit import record_audit_event
 
 logger = logging.getLogger(__name__)
@@ -67,6 +67,22 @@ async def _deactivate_user_accounts(platform_user_id: str, reason: str) -> int:
     return count
 
 
+async def _delete_numbers(platform_user_id: str) -> None:
+    """The post numbers we read from Meta through this person's login, also for
+    accounts disconnected earlier."""
+    if not platform_user_id:
+        return
+    async with get_async_session_factory()() as db:
+        accounts = select(SocialAccount.id).where(
+            SocialAccount.platform.in_([SocialPlatform.FACEBOOK, SocialPlatform.INSTAGRAM]),
+            or_(SocialAccount.platform_account_id == platform_user_id,
+                SocialAccount.platform_metadata["fb_user_id"].astext == platform_user_id))
+        jobs = select(PublishJob.id).where(PublishJob.social_account_id.in_(accounts))
+        await db.execute(delete(PostMetricSnapshot).where(PostMetricSnapshot.publish_job_id.in_(jobs))
+                         .execution_options(synchronize_session=False))
+        await db.commit()
+
+
 @router.post("/meta/deauthorize")
 async def meta_deauthorize(signed_request: str = Form(...)):
     """A page admin removed the app — disable the connection immediately."""
@@ -83,6 +99,7 @@ async def meta_data_deletion(signed_request: str = Form(...)):
     data = _parse_signed_request(signed_request)
     user_id = str(data.get("user_id", ""))
     await _deactivate_user_accounts(user_id, "Meta data deletion request.")
+    await _delete_numbers(user_id)
     confirmation_code = uuid.uuid4().hex
     logger.info(f"[Meta webhook] Data deletion for {user_id}, code={confirmation_code}")
     return {

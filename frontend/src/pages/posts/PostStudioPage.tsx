@@ -58,6 +58,7 @@ import { ApprovalActions, ApprovalRecord, usePostHistory } from "./ApprovalPanel
 import { InstagramFormatPicker, instagramNotice } from "./instagram";
 import { CHAR_LIMIT, HashtagInput, limitState, LimitRing, facebookMediaNotice, linkedinMediaNotice, PlatformMark, PlatformPreview, renderPostText, textLength } from "./parts";
 import { xMediaNotice } from "./x";
+import { PerformanceTile } from "./PerformanceTile";
 import { focusPublishPanel, JobsPanel, PublishPanel } from "./PublishPanel";
 import { ReviewerDialog, ReviewPanel } from "./ReviewerDialogs";
 import { ReviewStudio } from "./ReviewStudio";
@@ -1112,6 +1113,7 @@ export function PostStudioPage() {
             </div>
 
             {showJobs && <JobsPanel post={p} />}
+            {showJobs && <PerformanceTile postId={p.id} />}
             {p && <ReviewPanel post={p} brandName={brand?.name ?? "—"} canManage={canManage} />}
             {p && <ApprovalRecord post={p} brandName={brand?.name ?? "—"} imageUrl={firstImage} />}
           </div>

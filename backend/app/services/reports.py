@@ -1,8 +1,8 @@
 """The monthly brand report, built only from what we record ourselves:
-what was published, how approvals went and how reliable publishing was.
+what was published, how approvals went and how reliable publishing was, plus
+(stage B-1, when the plan has it) the numbers the platforms gave us.
 
-Plan: docs/post_types_reports_ai_plan.md §3, stage B-0. Platform numbers
-(views, likes) join the same report in stage B-1.
+Plan: docs/post_types_reports_ai_plan.md §3.
 
 A deleted post takes its publish jobs and approval history with it, so it
 is no longer counted.
@@ -19,6 +19,7 @@ from sqlalchemy.orm import selectinload
 from app.models import (
     ApprovalAction, ApprovalLog, JobStatus, MediaType, Post, PublishJob, SocialAccount,
 )
+from app.services import metrics
 from app.services.storage import display_key, get_storage
 
 
@@ -40,7 +41,7 @@ def _percent(part: int, whole: int) -> int | None:
     return round(100 * part / whole) if whole else None
 
 
-async def _published(db, brand_id: UUID, start: datetime, end: datetime) -> list[dict]:
+async def _published(db, brand_id: UUID, start: datetime, end: datetime, with_numbers: bool) -> list[dict]:
     """One entry per post, in publishing order, with every channel it went to."""
     rows = (await db.execute(
         select(PublishJob, SocialAccount.platform, SocialAccount.account_name)
@@ -50,11 +51,13 @@ async def _published(db, brand_id: UUID, start: datetime, end: datetime) -> list
                PublishJob.processed_at >= start, PublishJob.processed_at < end)
         .order_by(PublishJob.processed_at, PublishJob.id)
     )).all()
+    numbers = await metrics.latest(db, [job.id for job, *_ in rows]) if with_numbers else {}
     channels: dict[UUID, list[dict]] = {}
     for job, platform, account_name in rows:
         channels.setdefault(job.post_id, []).append({
             "platform": platform.value, "account_name": account_name,
             "url": (job.result or {}).get("url"), "published_at": job.processed_at,
+            "numbers": numbers.get(job.id),
         })
     if not channels:
         return []
@@ -130,10 +133,10 @@ async def _publishing(db, brand_id: UUID, start: datetime, end: datetime) -> dic
             "success_percent": _percent(sent, sent + failed + unknown)}
 
 
-async def monthly_report(db, brand_id: UUID, month: str, zone: str) -> dict:
+async def monthly_report(db, brand_id: UUID, month: str, zone: str, *, with_numbers: bool = False) -> dict:
     start, end = month_window(month, zone)
     before = previous_month(month)
-    posts = await _published(db, brand_id, start, end)
+    posts = await _published(db, brand_id, start, end, with_numbers)
     per_channel = Counter(c["platform"] for p in posts for c in p["channels"])
     previous = await db.scalar(
         select(func.count(func.distinct(PublishJob.post_id)))
@@ -150,4 +153,5 @@ async def monthly_report(db, brand_id: UUID, month: str, zone: str) -> dict:
         "approvals": await _approvals(db, brand_id, start, end),
         "publishing": await _publishing(db, brand_id, start, end),
         "posts": posts,
+        "performance": metrics.totals([c["numbers"] for p in posts for c in p["channels"]]) if with_numbers else None,
     }

@@ -76,6 +76,11 @@ export function runUsageCheck(): string {
   return execFileSync(PYTHON, [path.join(E2E_DIR, "run_usage_check.py")], { encoding: "utf-8" });
 }
 
+/** Publish a post's waiting jobs, make it this old and collect its numbers (e2e database, test accounts). */
+export function runMetrics(postId: string, hoursOld: number): string {
+  return execFileSync(PYTHON, [path.join(E2E_DIR, "run_metrics.py"), postId, String(hoursOld)], { encoding: "utf-8" });
+}
+
 /** Switch a plan feature on or off for one workspace (e2e database), or back to its plan ("plan"). */
 export function setFeature(workspaceId: string, key: string, state: "on" | "off" | "plan") {
   execFileSync(PYTHON, [path.join(E2E_DIR, "set_feature.py"), workspaceId, key, state], { encoding: "utf-8" });

@@ -11,6 +11,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api, type Schemas } from "@/lib/api";
+import { shown } from "@/lib/numbers";
 import { formatDate, platformName, timeZoneName, viewerTimeZone } from "@/lib/format";
 import { useFeatureOff } from "@/lib/queries";
 import { useWorkspace } from "@/lib/workspace";
@@ -198,6 +199,22 @@ function ReportSheet({ report }: { report: Report }) {
         />
       </dl>
 
+      {report.performance && report.performance.measured > 0 && (
+        <Section title="Performance">
+          <dl className="m-0 grid grid-cols-2 gap-x-6 gap-y-7 sm:grid-cols-4 print:grid-cols-4">
+            <Figure value={shown(report.performance.views)} label="Views" />
+            <Figure value={shown(report.performance.likes)} label="Likes" />
+            <Figure value={shown(report.performance.comments)} label="Comments" />
+            <Figure value={shown(report.performance.shares)} label="Shares" />
+          </dl>
+          <p className="m-0 mt-4 max-w-[62ch] text-xs leading-5 text-[#4b5565]">
+            As the networks last reported them, up to 30 days after each post.
+            {report.performance.measured < report.performance.placements &&
+              ` ${report.performance.measured} of ${count(report.performance.placements, "send")} to a channel ${report.performance.measured === 1 ? "has" : "have"} numbers; the others are not counted.`}
+          </p>
+        </Section>
+      )}
+
       <Section title="Published posts">
         {report.posts.length === 0 ? (
           <p className="m-0 text-sm text-[#4b5565]">No posts were published in {month}.</p>
@@ -251,12 +268,14 @@ function PostRow({ post }: { post: Report["posts"][number] }) {
         <p className="m-0 mt-1 flex flex-wrap gap-x-4 text-xs leading-5">
           {post.channels.map((c, i) => {
             const name = `${platformName(c.platform)}${c.account_name ? `, ${c.account_name}` : ""}`;
+            const views = c.numbers?.views == null ? "" : ` (${count(c.numbers.views, "view").replace(/^\d+/, shown(c.numbers.views))})`;
             return c.url ? (
               <a key={i} href={c.url} target="_blank" rel="noopener noreferrer" className="break-words text-[#3730a3] underline underline-offset-2">
                 {name}
+                {views}
               </a>
             ) : (
-              <span key={i} className="break-words">{name}</span>
+              <span key={i} className="break-words">{name}{views}</span>
             );
           })}
         </p>
