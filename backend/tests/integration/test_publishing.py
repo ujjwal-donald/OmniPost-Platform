@@ -93,11 +93,12 @@ def test_retry_after_reconnect_publishes(api, db_exec):
     assert run_job(job_id)["status"] == "published"
     assert post_status(api, owner, post_id) == "published"
 
-    # The earlier failure is kept in the audit trail.
+    # That it had failed is kept in the audit trail, without the platform's words:
+    # they can name the account, and this row can never be erased.
     row = db_exec(
         "SELECT changes FROM audit_events WHERE entity_id = :p AND changes->'after'->>'mode' = 'retry'", p=post_id
     ).first()
-    assert row and "disconnected" in row[0]["after"]["previous"][0]["error"]
+    assert row and row[0]["after"]["previous"] == [{"job_id": job_id, "status": "failed"}]
 
     # Published posts can't be retried.
     assert api.post(f"/api/v1/posts/{post_id}/retry", json={}, headers=owner.headers).status_code == 400

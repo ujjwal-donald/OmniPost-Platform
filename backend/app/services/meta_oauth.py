@@ -48,20 +48,35 @@ def verify_meta_webhook_signature(raw_body: bytes, signature_header: str | None)
 
 
 # ── OAuth state (Redis-backed, one-time use) ──────────────────────────
-async def create_oauth_state(workspace_id: str, user_id: str, provider: str = "facebook") -> str:
-    state = secrets.token_urlsafe(32)
-    await get_redis().setex(f"oauth_state:{provider}:{state}", _STATE_TTL_SECONDS, f"{workspace_id}:{user_id}")
-    return state
+def _browser_mark(secret: str) -> str:
+    return hashlib.sha256(secret.encode("utf-8", "replace")).hexdigest()
 
 
-async def consume_oauth_state(state: str, provider: str = "facebook") -> tuple[str, str] | None:
-    key = f"oauth_state:{provider}:{state}"
-    value = await get_redis().get(key)
+async def create_oauth_state(workspace_id: str, user_id: str, provider: str = "facebook") -> tuple[str, str]:
+    """(state, browser secret). The state travels in the address, the secret in
+    a cookie of the browser that pressed Connect. Without the secret, someone
+    could send their own sign-in link to a stranger, and the stranger's pages
+    would land in their workspace."""
+    state, browser = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
+    await get_redis().setex(f"oauth_state:{provider}:{state}", _STATE_TTL_SECONDS,
+                            f"{workspace_id}:{user_id}:{_browser_mark(browser)}")
+    return state, browser
+
+
+async def consume_oauth_state(state: str, browser: str | None, provider: str = "facebook") -> tuple[str, str] | None:
+    value = await get_redis().getdel(f"oauth_state:{provider}:{state}")  # one-time use, in one step
     if not value:
         return None
-    await get_redis().delete(key)  # one-time use
-    workspace_id, _, user_id = value.partition(":")
+    workspace_id, user_id, mark = value.split(":")
+    if not hmac.compare_digest(mark, _browser_mark(browser or "")) and not _other_host_in_development(provider):
+        return None
     return workspace_id, user_id
+
+
+def _other_host_in_development(provider: str) -> bool:
+    """X refuses "localhost", so on a developer's PC its answer comes back to
+    127.0.0.1, where the cookie of localhost doesn't exist."""
+    return settings.ENVIRONMENT in ("development", "test") and provider == "x"
 
 
 def describe_error(exc: Exception) -> str:

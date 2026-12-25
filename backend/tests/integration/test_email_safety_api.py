@@ -31,7 +31,7 @@ def test_a_stranger_cannot_be_mailed_a_link_through_forgot_password(api):
     _send()
     [mail] = _to(victim.email)
     _only_our_links(mail)
-    assert mail.text.startswith("Hi there,") and "/set-password?token=" in mail.text   # still useful
+    assert mail.text.startswith("Hi there,") and "/set-password#" in mail.text   # still useful
 
 
 def test_a_client_cannot_be_mailed_a_link_through_names(api, db_exec):

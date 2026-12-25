@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -7,13 +7,17 @@ import { Input } from "@/components/ui/input";
 import { PasswordMeter } from "@/components/PasswordMeter";
 import { Label } from "@/components/ui/label";
 import { api, ApiError, type Schemas } from "@/lib/api";
+import { hashSecret } from "@/lib/publicPage";
 
 import { AuthLayout } from "./AuthLayout";
 
 /** Redeems a one-time link from the staff console: a new login picks its password, or a forgotten one is replaced. */
 export function SetPasswordPage() {
   const [params] = useSearchParams();
-  const token = params.get("token") ?? "";
+  // After "#", which browsers never send to a server, so it is in no log. "?token=": links sent before.
+  const [token] = useState(() => hashSecret() || (params.get("token") ?? ""));
+  // Out of the address bar and the history once read.
+  useEffect(() => window.history.replaceState(null, "", window.location.pathname), []);
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState<string | null>(null);

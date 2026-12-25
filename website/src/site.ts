@@ -24,7 +24,7 @@ export const site = {
   registerUrl: `${appUrl}/register`,
   verifyUrl: `${appUrl}/verify`,
   year: new Date().getFullYear(),
-  legalUpdated: '9 December 2026',
+  legalUpdated: '25 December 2026',
 };
 
 export const nav = [

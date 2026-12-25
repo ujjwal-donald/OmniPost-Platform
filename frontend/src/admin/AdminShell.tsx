@@ -7,7 +7,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
 
 import { useAuth } from "@/lib/auth";
-import { PRODUCT_NAME } from "@/lib/product";
+import { PRODUCT_INITIAL, PRODUCT_NAME } from "@/lib/product";
 
 import { useAdmin, useOverview, type UsageReport } from "./api";
 import { SlipProvider } from "./ChangeSlip";
@@ -77,9 +77,7 @@ export function AdminShell() {
         <aside className="side" id="admin-side" aria-label="Staff console">
           <Link className="brand" to="/admin">
             <span className="brand__mark" aria-hidden="true">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M8.5 8.5a4.5 4.5 0 1 0 0 7c1.8-1.4 5.2-5.6 7-7a4.5 4.5 0 1 1 0 7c-1.8-1.4-5.2-5.6-7-7z" />
-              </svg>
+              {PRODUCT_INITIAL}
             </span>
             <span className="brand__text">
               <b>{PRODUCT_NAME}</b>{" "}

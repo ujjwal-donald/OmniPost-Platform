@@ -82,6 +82,19 @@ def _clean_hashtags(v: list[str]) -> list[str]:
 GUIDELINES_MAX_BYTES = 20_000  # palette, typography, banned terms: a few KB at most
 
 
+GUIDELINES_MAX_DEPTH = 8
+
+
+def _depth(value, level: int = 0) -> int:
+    """How deeply lists and objects are nested. Past about 100 levels the
+    answer can't be written out any more, and every list with that brand in it
+    failed for good. Stops counting one past the limit."""
+    if level > GUIDELINES_MAX_DEPTH or not isinstance(value, (dict, list)):
+        return level
+    inside = value.values() if isinstance(value, dict) else value
+    return max((_depth(x, level + 1) for x in inside), default=level)
+
+
 def _clean_guidelines(v):
     """Brand guidelines are free-form, but keys starting with "_" belong to
     the server (e.g. `_logo_storage_key`, which the logo upload deletes).
@@ -92,6 +105,12 @@ def _clean_guidelines(v):
     if not isinstance(v, dict):
         raise ValueError("brand_guidelines must be an object")
     out = {k: val for k, val in v.items() if not str(k).startswith("_")}
+    if _depth(out) > GUIDELINES_MAX_DEPTH:
+        raise ValueError("brand_guidelines is nested too deeply")
+    try:
+        json.dumps(out, allow_nan=False)
+    except ValueError:
+        raise ValueError("brand_guidelines contains a number that isn't valid") from None
     if len(json.dumps(out, default=str)) > GUIDELINES_MAX_BYTES:
         raise ValueError(f"brand_guidelines is too large (max {GUIDELINES_MAX_BYTES:,} bytes)")
     return out
@@ -522,6 +541,8 @@ class ScheduleRequest(BaseModel):
     def must_be_aware(cls, v: datetime) -> datetime:
         if v.tzinfo is None:
             raise ValueError("scheduled_at must include a timezone offset (ISO 8601)")
+        if not 2000 <= v.year <= 2100:     # the edges of the calendar overflow when the zone is applied
+            raise ValueError("scheduled_at is not a usable date")
         return v.astimezone(timezone.utc)
 
     @field_validator("social_account_ids")

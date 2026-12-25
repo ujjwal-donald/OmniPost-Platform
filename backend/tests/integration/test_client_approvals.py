@@ -151,7 +151,7 @@ def test_the_owner_may_approve_their_own_post_and_it_is_marked_self_approved(api
     managers = draft(api, t.priya, t.brand_id)
     assert submit(api, t.priya, managers).status_code == 200
     r = api.post(f"{API}/posts/{managers}/approve", headers=t.priya.headers)
-    assert r.status_code == 403 and "a post you created" in r.json()["detail"]
+    assert r.status_code == 403 and "you wrote or sent for approval" in r.json()["detail"]
 
     # The owner can, and every record says no second person checked it.
     owners = draft(api, t.owner, t.brand_id)

@@ -113,7 +113,7 @@ async def issue(db, *, post: Post, brand: Brand, workspace: Workspace, approval:
         approver = {"name": names.get(approval.user_id, "A former member"),
                     "kind": "manager", "role": role.value if role else None,
                     # The author approved their own post: no second person checked it.
-                    "self_approved": approval.user_id == post.created_by}
+                    "self_approved": approval.user_id in (post.created_by, submitted.user_id if submitted else None)}
     else:
         approver = {"name": approval.actor_name or "Client", "kind": "client", "role": "client"}
 

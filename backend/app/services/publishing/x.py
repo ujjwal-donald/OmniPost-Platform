@@ -98,7 +98,7 @@ class XAdapter(SocialPublishAdapter):
             raise
         except httpx.TimeoutException as exc:
             raise RetryablePublishError(f"X request timed out: {exc}") from exc
-        except httpx.NetworkError as exc:
+        except httpx.RequestError as exc:
             raise RetryablePublishError(f"X network error: {exc}") from exc
 
     @staticmethod
@@ -130,7 +130,7 @@ class XAdapter(SocialPublishAdapter):
         """The irreversible call."""
         try:
             resp = client.post(f"{API}/tweets", json=body)
-        except (httpx.TimeoutException, httpx.NetworkError) as exc:
+        except httpx.RequestError as exc:
             raise UnknownOutcomePublishError(f"X publish request dropped: {exc}") from exc
         if resp.status_code not in (200, 201):
             _raise_for(resp, "X publish", final_write=True)

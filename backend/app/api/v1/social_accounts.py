@@ -14,7 +14,7 @@ from datetime import datetime, timedelta, timezone
 from typing import List, Optional
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
 from sqlalchemy import func, select
@@ -25,7 +25,8 @@ from app.core.dependencies import client_ip, get_current_user, get_workspace_mem
 from app.core.rate_limit import workspace_rate_limit
 from app.db.session import get_db
 from app.models import (
-    AuditAction, SocialAccount, SocialPlatform, User, Workspace, WorkspaceRole, WorkspaceStatus,
+    AuditAction, SocialAccount, SocialPlatform, User, Workspace, WorkspaceMember,
+    WorkspaceRole, WorkspaceStatus,
 )
 from app.schemas.schemas import ConnectStartResponse, MessageResponse, SocialAccountResponse
 from app.services.audit import record_audit_event
@@ -41,6 +42,29 @@ router = APIRouter(prefix="/social", tags=["Social Accounts"], dependencies=[Dep
 
 # One Facebook login connects Facebook pages and their Instagram accounts.
 _META_FEATURES = ("facebook_publishing", "instagram_publishing")
+
+
+_CALLBACK_PATH = "/api/v1/social/callback"
+
+
+def _browser_cookie(provider: str) -> str:
+    return f"connect_{provider}"
+
+
+async def _start(response: Response, workspace_id: UUID, user: User, provider: str) -> str:
+    state, browser = await meta_oauth.create_oauth_state(str(workspace_id), str(user.id), provider)
+    # Lax, not Strict: the browser comes back from the platform's site.
+    response.set_cookie(_browser_cookie(provider), browser, max_age=600, path=_CALLBACK_PATH, httponly=True,
+                        secure=settings.COOKIE_SECURE, samesite="lax")
+    return state
+
+
+async def _still_may_connect(db: AsyncSession, workspace_id: UUID, user_id: UUID) -> bool:
+    """They may have been removed, or made a member, while on the platform's site."""
+    return await db.scalar(
+        select(WorkspaceMember.id).join(User, User.id == WorkspaceMember.user_id)
+        .where(WorkspaceMember.workspace_id == workspace_id, WorkspaceMember.user_id == user_id,
+               WorkspaceMember.role.in_((WorkspaceRole.OWNER, WorkspaceRole.ADMIN)), User.is_active.is_(True))) is not None
 
 
 async def _active_accounts(db: AsyncSession, workspace_id: UUID) -> int:
@@ -128,7 +152,7 @@ class _AccountSaver:
 
 
 @router.post("/workspaces/{workspace_id}/connect/facebook", response_model=ConnectStartResponse)
-async def start_facebook_connect(workspace_id: UUID, db: AsyncSession = Depends(get_db),
+async def start_facebook_connect(workspace_id: UUID, response: Response, db: AsyncSession = Depends(get_db),
                                  user: User = Depends(get_current_user)):
     member = await get_workspace_member(workspace_id, db, user)
     require_role(member, WorkspaceRole.OWNER, WorkspaceRole.ADMIN)
@@ -142,12 +166,13 @@ async def start_facebook_connect(workspace_id: UUID, db: AsyncSession = Depends(
                             detail="Facebook integration is not configured on this server.")
 
     # Cryptographic one-time state — CSRF protection on the OAuth flow.
-    state = await meta_oauth.create_oauth_state(str(workspace_id), str(user.id))
+    state = await _start(response, workspace_id, user, "facebook")
     return ConnectStartResponse(authorization_url=meta_oauth.facebook_authorization_url(state))
 
 
 @router.get("/callback/facebook")
 async def facebook_callback(
+    request: Request,
     state: str = Query(...),
     code: Optional[str] = Query(None),
     error: Optional[str] = Query(None),
@@ -155,7 +180,7 @@ async def facebook_callback(
 ):
     """PUBLIC endpoint — Facebook redirects the browser here.
     Authentication = the one-time state parameter."""
-    consumed = await meta_oauth.consume_oauth_state(state)
+    consumed = await meta_oauth.consume_oauth_state(state, request.cookies.get(_browser_cookie("facebook")))
     if consumed is None:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
                             detail="Invalid or expired OAuth state.")
@@ -165,7 +190,7 @@ async def facebook_callback(
     suspended = await db.scalar(select(Workspace.status).where(Workspace.id == UUID(workspace_id)))
     if suspended == WorkspaceStatus.SUSPENDED:  # a GET, so the write guard does not see it
         return RedirectResponse(url=f"{frontend}?connected=0&reason=workspace_suspended")
-    if error or not code:
+    if error or not code or not await _still_may_connect(db, UUID(workspace_id), UUID(user_id)):
         return RedirectResponse(url=f"{frontend}?connected=0&reason=denied")
 
     try:
@@ -220,7 +245,7 @@ async def facebook_callback(
 _PROFILE_SIGN_IN = {SocialPlatform.LINKEDIN: linkedin_oauth, SocialPlatform.X: x_oauth}
 
 
-async def _start_profile_connect(platform: SocialPlatform, workspace_id: UUID, db: AsyncSession,
+async def _start_profile_connect(platform: SocialPlatform, workspace_id: UUID, response: Response, db: AsyncSession,
                                  user: User) -> ConnectStartResponse:
     member = await get_workspace_member(workspace_id, db, user)
     require_role(member, WorkspaceRole.OWNER, WorkspaceRole.ADMIN)
@@ -228,14 +253,14 @@ async def _start_profile_connect(platform: SocialPlatform, workspace_id: UUID, d
     if not _PROFILE_SIGN_IN[platform].configured():
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                             detail="This integration is not configured on this server.")
-    state = await meta_oauth.create_oauth_state(str(workspace_id), str(user.id), platform.value)
+    state = await _start(response, workspace_id, user, platform.value)
     return ConnectStartResponse(authorization_url=_PROFILE_SIGN_IN[platform].authorization_url(state))
 
 
-async def _finish_profile_connect(platform: SocialPlatform, state: str, code: Optional[str],
+async def _finish_profile_connect(platform: SocialPlatform, request: Request, state: str, code: Optional[str],
                                   error: Optional[str], db: AsyncSession) -> RedirectResponse:
     """Authentication = the one-time state parameter."""
-    consumed = await meta_oauth.consume_oauth_state(state, platform.value)
+    consumed = await meta_oauth.consume_oauth_state(state, request.cookies.get(_browser_cookie(platform.value)), platform.value)
     if consumed is None:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
                             detail="Invalid or expired OAuth state.")
@@ -252,7 +277,7 @@ async def _finish_profile_connect(platform: SocialPlatform, state: str, code: Op
         # e.g. unauthorized_scope_error: a product is missing from the platform app
         logger.error("%s refused the sign-in request: %r", platform.value, error[:80])
         return back(0, "app_setup")
-    if error or not code:
+    if error or not code or not await _still_may_connect(db, workspace_id, user_id):
         return back(0, "denied")
 
     try:
@@ -277,29 +302,29 @@ async def _finish_profile_connect(platform: SocialPlatform, state: str, code: Op
 
 
 @router.post("/workspaces/{workspace_id}/connect/linkedin", response_model=ConnectStartResponse)
-async def start_linkedin_connect(workspace_id: UUID, db: AsyncSession = Depends(get_db),
+async def start_linkedin_connect(workspace_id: UUID, response: Response, db: AsyncSession = Depends(get_db),
                                  user: User = Depends(get_current_user)):
-    return await _start_profile_connect(SocialPlatform.LINKEDIN, workspace_id, db, user)
+    return await _start_profile_connect(SocialPlatform.LINKEDIN, workspace_id, response, db, user)
 
 
 @router.get("/callback/linkedin")
-async def linkedin_callback(state: str = Query(...), code: Optional[str] = Query(None),
+async def linkedin_callback(request: Request, state: str = Query(...), code: Optional[str] = Query(None),
                             error: Optional[str] = Query(None), db: AsyncSession = Depends(get_db)):
     """PUBLIC endpoint — LinkedIn redirects the browser here."""
-    return await _finish_profile_connect(SocialPlatform.LINKEDIN, state, code, error, db)
+    return await _finish_profile_connect(SocialPlatform.LINKEDIN, request, state, code, error, db)
 
 
 @router.post("/workspaces/{workspace_id}/connect/x", response_model=ConnectStartResponse)
-async def start_x_connect(workspace_id: UUID, db: AsyncSession = Depends(get_db),
+async def start_x_connect(workspace_id: UUID, response: Response, db: AsyncSession = Depends(get_db),
                           user: User = Depends(get_current_user)):
-    return await _start_profile_connect(SocialPlatform.X, workspace_id, db, user)
+    return await _start_profile_connect(SocialPlatform.X, workspace_id, response, db, user)
 
 
 @router.get("/callback/x")
-async def x_callback(state: str = Query(...), code: Optional[str] = Query(None),
+async def x_callback(request: Request, state: str = Query(...), code: Optional[str] = Query(None),
                      error: Optional[str] = Query(None), db: AsyncSession = Depends(get_db)):
     """PUBLIC endpoint — X redirects the browser here."""
-    return await _finish_profile_connect(SocialPlatform.X, state, code, error, db)
+    return await _finish_profile_connect(SocialPlatform.X, request, state, code, error, db)
 
 
 # ── Development-only mock connect ─────────────────────────────────────
@@ -340,6 +365,7 @@ async def mock_connect(workspace_id: UUID, req: MockConnectRequest, request: Req
         existing.is_active = True
         existing.needs_reauth = False
         existing.account_name = req.account_name
+        existing.access_token_encrypted = encrypt_token(f"mock-{req.platform.value}-{req.platform_account_id}")
         existing.token_expires_at = datetime.now(timezone.utc) + timedelta(days=60)
         record_audit_event(
             db, action=AuditAction.CONNECT, entity_type="SocialAccount", entity_id=existing.id,
@@ -385,6 +411,9 @@ async def disconnect_account(account_id: UUID, request: Request,
     require_role(member, WorkspaceRole.OWNER, WorkspaceRole.ADMIN)
 
     account.is_active = False
+    # The keys go too: connecting again brings new ones, and nobody should be
+    # able to use a page its owner believes is disconnected.
+    account.access_token_encrypted, account.refresh_token_encrypted = encrypt_token(""), None
     record_audit_event(
         db, action=AuditAction.DISCONNECT, entity_type="SocialAccount", entity_id=account.id,
         workspace_id=account.workspace_id, user_id=user.id, user_email=user.email,

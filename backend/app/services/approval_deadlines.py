@@ -118,7 +118,7 @@ def valid_zone(name: str | None) -> str | None:
         return None
     try:
         ZoneInfo(name)
-    except (ZoneInfoNotFoundError, ValueError):
+    except (ZoneInfoNotFoundError, ValueError, OSError):   # OSError: "Europe" is a folder, not a zone
         return None
     return name
 

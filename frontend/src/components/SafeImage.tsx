@@ -13,7 +13,8 @@ type SafeImageProps = Omit<ImgHTMLAttributes<HTMLImageElement>, "onError" | "src
 
 /** Adds a cache-busting marker so "Try again" really asks the server again. */
 function withAttempt(src: string, attempt: number): string {
-  if (attempt === 0) return src;
+  // A signed address may not be changed: storage would refuse it. The new <img> asks again anyway.
+  if (attempt === 0 || /[?&]X-Amz-Signature=/i.test(src)) return src;
   return `${src}${src.includes("?") ? "&" : "?"}retry=${attempt}`;
 }
 

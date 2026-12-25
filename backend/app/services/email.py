@@ -21,6 +21,7 @@ import hashlib
 import hmac
 import html
 import logging
+import threading
 import re
 import smtplib
 import ssl
@@ -154,15 +155,28 @@ def queue(db, *, kind: str, to: Recipient, subject: str, text: str, workspace_id
     return row
 
 
+_kicking = threading.Lock()
+
+
 def kick() -> None:
     """Ask the worker to send now instead of at the next Beat tick. Best
     effort: Beat delivers within a minute anyway."""
-    try:
-        from app.workers.tasks.email import send_queued_emails
+    if not _kicking.acquire(blocking=False):     # one is on its way already; it takes every waiting email
+        return
 
-        send_queued_emails.apply_async()
-    except Exception:  # noqa: BLE001 — broker down: Beat is the safety net
-        logger.warning("could not dispatch send_queued_emails; Beat will send", exc_info=True)
+    def send() -> None:
+        try:
+            from app.workers.tasks.email import send_queued_emails
+
+            send_queued_emails.apply_async(retry=False, expires=60)
+        except Exception:  # noqa: BLE001 — broker down: Beat is the safety net
+            logger.warning("could not dispatch send_queued_emails; Beat will send")
+        finally:
+            _kicking.release()
+
+    # In its own thread: with the broker down this call waits for seconds, and
+    # in the request itself that froze every other visitor too.
+    threading.Thread(target=send, daemon=True).start()
 
 
 # ── Wording ────────────────────────────────────────────────────────────
@@ -258,7 +272,8 @@ def read_opt_out_token(token: str) -> UUID | None:
         contact_id = UUID(raw_id)
     except (ValueError, AttributeError):
         return None
-    return contact_id if hmac.compare_digest(signature, _opt_out_signature(contact_id)) else None
+    return contact_id if hmac.compare_digest(signature.encode("utf-8", "replace"),
+                                              _opt_out_signature(contact_id).encode()) else None
 
 
 # ── Delivery ───────────────────────────────────────────────────────────

@@ -19,7 +19,7 @@ from app.models import (
     ApprovalAction, ApprovalCertificate, ApprovalLinkDecision, ApprovalLog, AuditAction, NotificationType,
     PostStatus,
 )
-from app.core.security import resolve_platform_format
+from app.core.security import content_matches, resolve_platform_format
 from app.schemas.approvals import (
     PublicDecideRequest, PublicMedia, PublicPlatformPreview, PublicReceipt, PublicTokenRequest,
     PublicViewResponse,
@@ -97,7 +97,9 @@ async def view(req: PublicTokenRequest, request: Request, response: Response, db
     # The content itself only while the link can still be acted on, or to
     # remind the client what THEY decided. Never after someone else decided
     # or the post changed: that is not what this link was shared for.
-    if state in ("open", "already_decided", "expired"):
+    # An answered link shows the version it was answered for: once the agency edits
+    # the post again, it would show the new, unshared draft.
+    if state == "open" or (state == "already_decided" and content_matches(post, link.content_hash_at_share)):
         storage = get_storage()
         body.media = [PublicMedia(url=storage.display_url(display_key(m)), media_type=m.media_type.value,
                                   alt_text=m.alt_text) for m in post.media]

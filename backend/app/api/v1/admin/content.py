@@ -234,6 +234,12 @@ async def _usage_rows(db: AsyncSession, workspaces: list, days: int) -> list[Usa
     return rows
 
 
+def _cell(value):
+    """Excel runs a cell that starts like a formula, and customers choose their
+    workspace's name. A leading apostrophe makes it plain text."""
+    return f"'{value}" if isinstance(value, str) and value[:1] in ("=", "+", "-", "@", "\t", "\r") else value
+
+
 def _csv(rows: list[UsageRow]) -> Response:
     out = io.StringIO()
     writer = csv.writer(out)
@@ -245,7 +251,7 @@ def _csv(rows: list[UsageRow]) -> Response:
                     + ["over_limit", "usage_mismatch"])
     for r in rows:
         writer.writerow(
-            [getattr(r, c) for c in columns] + [getattr(r.ai, c) for c in ai_columns]
+            [_cell(getattr(r, c)) for c in columns] + [getattr(r.ai, c) for c in ai_columns]
             + ["unlimited" if r.limits[key] is None else r.limits[key] for key in _LIMIT_KEYS]
             + [" ".join(r.over_limit), "yes" if r.usage_mismatch else "no"]
         )

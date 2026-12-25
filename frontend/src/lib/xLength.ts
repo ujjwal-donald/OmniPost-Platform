@@ -19,7 +19,10 @@ export function xLength(text: string): number {
     .normalize("NFC")
     .replace(LINK, (link) => {
       links++;
-      return /[.,;:!?)\]}'"]*$/.exec(link)![0]; // a full stop after a link is not part of it
+      // A full stop after a link is not part of it. A loop, not a regex: "[...]*$" on a very long link freezes the page.
+      let end = link.length;
+      while (end > 0 && ".,;:!?)]}'\"".includes(link[end - 1]!)) end--;
+      return link.slice(end);
     })
     .replace(EMOJI, () => {
       emoji++;

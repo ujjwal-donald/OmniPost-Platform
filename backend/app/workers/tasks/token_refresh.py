@@ -42,7 +42,7 @@ def check_expiring_tokens():
             account.needs_reauth = True
             flagged += 1
             logger.warning(
-                f"[Token Monitor] {account.platform.value} account '{account.account_name}' "
+                f"[Token Monitor] {account.platform.value} account {account.id} "
                 f"expires {account.token_expires_at.isoformat()} — flagged for re-auth."
             )
     return {"flagged": flagged}

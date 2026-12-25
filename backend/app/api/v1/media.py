@@ -29,6 +29,7 @@ from app.core.constants import (
     ALLOWED_VIDEO_EXTENSIONS, ALLOWED_VIDEO_MIMES,
 )
 from app.core.dependencies import get_current_user, get_post_access
+from app.core.rate_limit import workspace_rate_limit
 from app.core.security import post_content_hash
 from app.db.session import get_db
 from app.models import (
@@ -37,18 +38,21 @@ from app.models import (
 )
 from app.schemas.schemas import MediaReorderRequest, MediaUploadResponse, MessageResponse
 from app.services.features import enforce_limit, require_feature
+from app.services.images import PhotoTooLarge, one_at_a_time, open_photo
 from app.services.storage import delete_unreferenced_files, display_key, get_storage, stored_keys
 from app.services.video_info import video_info
 
 logger = logging.getLogger(__name__)
-router = APIRouter(prefix="/media", tags=["Media"])
+router = APIRouter(prefix="/media", tags=["Media"], dependencies=[Depends(workspace_rate_limit)])
 
 _MB = 1024 * 1024
 
 
-def _strip_exif(data: bytes, ext: str) -> bytes:
+def _strip_exif(data: bytes, mime: str) -> bytes:
     """Re-encode an image without metadata. GIFs skipped (animation would
-    flatten; GIF carries no EXIF). Best-effort — failure keeps the original.
+    flatten; GIF carries no EXIF): decided by what the file IS, or a photo named
+    .gif would keep the place it was taken. A photo that can't be cleaned is
+    refused, never stored as it came.
 
     Phones store most photos sideways plus an EXIF Orientation tag saying how
     to turn them. Dropping the tag alone left those photos sideways on
@@ -56,10 +60,11 @@ def _strip_exif(data: bytes, ext: str) -> bytes:
     profile is kept: it is not personal data, and without it phone colours
     shift. JPEG/WEBP are saved at high quality (Pillow's default 75 visibly
     softened photos)."""
-    if ext == ".gif":
+    if mime == "image/gif":
+        open_photo(data)           # size check only
         return data
-    try:
-        img = Image.open(io.BytesIO(data))
+    with one_at_a_time():
+        img = open_photo(data)
         # Some phones save MPO: a JPEG with extra pictures inside, which Instagram refuses.
         fmt = "JPEG" if img.format == "MPO" else img.format
         icc_profile = img.info.get("icc_profile")
@@ -70,11 +75,10 @@ def _strip_exif(data: bytes, ext: str) -> bytes:
         if icc_profile:
             options["icc_profile"] = icc_profile
         clean = io.BytesIO()
+        for note in ("comment", "exif", "xmp"):
+            img.info.pop(note, None)            # Pillow would carry these over
         img.save(clean, format=fmt, **options)  # no exif kwarg = metadata dropped
         return clean.getvalue()
-    except Exception as exc:  # noqa: BLE001
-        logger.warning(f"[Media] EXIF strip failed: {exc}")
-        return data
 
 
 DISPLAY_MAX_EDGE = 1600  # px: sharp on a big screen, a fraction of a phone photo's size
@@ -91,12 +95,13 @@ def _display_copy(data: bytes, ext: str) -> bytes | None:
     if ext == ".gif":
         return None
     try:
-        img = Image.open(io.BytesIO(data))
+        img = open_photo(data)
         if max(img.size) <= DISPLAY_MAX_EDGE:
             return None
         fmt = img.format
         icc_profile = img.info.get("icc_profile")
-        img.thumbnail((DISPLAY_MAX_EDGE, DISPLAY_MAX_EDGE), Image.Resampling.LANCZOS)
+        with one_at_a_time():
+            img.thumbnail((DISPLAY_MAX_EDGE, DISPLAY_MAX_EDGE), Image.Resampling.LANCZOS)
         options = {"quality": 85} if fmt in ("JPEG", "WEBP") else {"optimize": True} if fmt == "PNG" else {}
         if icc_profile:
             options["icc_profile"] = icc_profile
@@ -113,7 +118,7 @@ def _measure(data: bytes, media_type: MediaType) -> dict:
     if media_type == MediaType.VIDEO:
         return video_info(data)
     try:
-        width, height = Image.open(io.BytesIO(data)).size
+        width, height = open_photo(data).size
         return {"width": width, "height": height}
     except Exception:  # noqa: BLE001 — the size checks are skipped then
         return {}
@@ -151,7 +156,13 @@ async def read_validated_upload(file: UploadFile, *, images_only: bool = False) 
                             detail="File content does not match an allowed media type.")
     if media_type == MediaType.IMAGE:
         # Decoding/re-encoding a large photo is CPU work: off the event loop.
-        data = await run_in_threadpool(_strip_exif, data, ext)
+        try:
+            data = await run_in_threadpool(_strip_exif, data, kind.mime)
+        except (PhotoTooLarge, Image.DecompressionBombError):
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "This photo has too many pixels. The most is about 50 megapixels.") from None
+        except Exception as exc:  # noqa: BLE001 — damaged, or not really a photo
+            logger.warning("[Media] photo could not be cleaned: %s", type(exc).__name__)
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "This photo can't be read. Save it again as JPG or PNG and try once more.") from None
     return data, ext, kind.mime, media_type
 
 
@@ -216,6 +227,9 @@ async def upload_media(
                             message="This upload would go over your plan's media storage limit.")
         return post, workspace_id
 
+    # May they add to this post at all? Asked before the file is read into memory.
+    assert_editable(await get_post_access(post_id, db, user))
+    await db.commit()          # no lock and no connection held while the file is read and cleaned
     data, ext, mime, media_type = await read_validated_upload(file)
     await checked_post()
     # Let go of the post and workspace locks before the slow part. Sending a

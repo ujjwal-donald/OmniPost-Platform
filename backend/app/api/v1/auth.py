@@ -72,7 +72,8 @@ def _clear_auth_cookies(response: Response) -> None:
 def _require_csrf(request: Request) -> None:
     cookie_token = request.cookies.get(settings.CSRF_COOKIE_NAME)
     header_token = request.headers.get(settings.CSRF_HEADER_NAME)
-    if not cookie_token or not header_token or not hmac_mod.compare_digest(cookie_token, header_token):
+    if not cookie_token or not header_token or not hmac_mod.compare_digest(
+            cookie_token.encode("utf-8", "replace"), header_token.encode("utf-8", "replace")):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="CSRF validation failed")
 
 
@@ -145,6 +146,13 @@ async def login(req: LoginRequest, request: Request, response: Response,
         )
     if not user.is_active:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="This account is inactive.")
+    # Locked, and looked at again: the password may have been changed while this
+    # one was being checked, and this session would then outlive the change.
+    checked = user.password_hash
+    await db.refresh(user, with_for_update=True)
+    if user.password_hash != checked:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Incorrect email or password.",
+                            headers={"WWW-Authenticate": "Bearer"})
 
     raw_refresh, record = _new_refresh_record(request, user.id)
     db.add(record)
@@ -172,7 +180,7 @@ async def set_password(req: SetPasswordRequest, request: Request, db: AsyncSessi
     )
     if token is None or token.used_at is not None or token.expires_at <= now:
         raise invalid
-    user = await db.scalar(select(User).where(User.id == token.user_id))
+    user = await db.scalar(select(User).where(User.id == token.user_id).with_for_update())
     if user is None or not user.is_active:
         raise invalid
 
@@ -245,6 +253,12 @@ async def refresh_access_token(request: Request, response: Response,
     raw = request.cookies.get(settings.REFRESH_COOKIE_NAME)
     if not raw:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="No refresh token")
+
+    # The person's row first, as a password change does: otherwise a refresh at
+    # the same moment brings a new session that the change never sees.
+    owner_id = await db.scalar(select(RefreshToken.user_id).where(RefreshToken.token_hash == hash_refresh_token(raw)))
+    if owner_id is not None:
+        await db.execute(select(User.id).where(User.id == owner_id).with_for_update())
 
     # ROTATION: consume the old token, issue a new one. A stolen refresh
     # token dies the moment the legitimate client rotates.
@@ -351,6 +365,7 @@ async def change_password(req: ChangePasswordRequest, request: Request, response
     if not allowed:
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Too many tries. Wait 15 minutes and try again.",
                             headers={"Retry-After": str(retry_after)})
+    await db.refresh(current_user, with_for_update=True)
     # 400, not 401: the session is fine, and the web app answers 401 by refreshing it.
     if not await verify_password_async(req.current_password, current_user.password_hash):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Your current password isn't right.")

@@ -5,6 +5,13 @@ import { AUDIT_ACTIONS, Pager, PageHead, Region, SelectField, Switch, titleCase,
 
 const LIMIT = 50;
 
+/** Local midnight of "2026-12-25", or nothing for anything that isn't a usable date. */
+function startOfDay(day: string): string | undefined {
+  if (!/^20\d\d-\d\d-\d\d$/.test(day)) return undefined;
+  const d = new Date(`${day}T00:00:00`);
+  return Number.isNaN(d.getTime()) ? undefined : d.toISOString();
+}
+
 export function AuditPage() {
   useCrumbs([["Audit trail"]]);
   const [params, setParams] = useSearchParams();
@@ -15,7 +22,7 @@ export function AuditPage() {
   const page = Number(params.get("page") ?? "1") || 1;
   const q = useAdmin<AuditList>(["audit"], "/audit", {
     action, workspace_id: ws, staff_only: staff || undefined,
-    since: since ? new Date(`${since}T00:00:00`).toISOString() : undefined, page, limit: LIMIT,
+    since: startOfDay(since), page, limit: LIMIT,
   });
   const workspaces = useAdmin<AdminWorkspaceList>(["ws-names"], "/workspaces", { limit: 200 }, { staleTime: 5 * 60_000 });
   const update = (next: Record<string, string>) => {

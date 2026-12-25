@@ -51,6 +51,8 @@ async def calendar(
     # Always a bounded window: without one this returned every post the
     # workspace ever had, with all its media (PERF-04). The web app asks for
     # the 6 weeks it shows; a missing side defaults to 6 weeks from the other.
+    if any(d is not None and not 2000 <= d.year <= 2100 for d in (start_date, end_date)):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Those dates can't be shown.")
     start_date, end_date = _utc(start_date), _utc(end_date)
     if start_date is None and end_date is None:
         start_date = datetime.now(timezone.utc) - DEFAULT_WINDOW / 2

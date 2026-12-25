@@ -137,7 +137,11 @@ services:
   web:
     build: ../frontend
     ports:
-      - "${WEB_PORT:-4173}:80"
+      # This PC only: the demo logins have a known password. To try it on your phone in the
+      # same Wi-Fi, start with WEB_BIND=0.0.0.0 and SEED_DEMO=0.
+      # (Both forms of "localhost", so no browser waits for the one it tries first.)
+      - "${WEB_BIND:-127.0.0.1}:${WEB_PORT:-4173}:80"
+      - "[::1]:${WEB_PORT:-4173}:80"
     depends_on:
       - api
 
@@ -155,7 +159,8 @@ services:
       # The contact form may call the API there (Content-Security-Policy).
       API_ORIGIN: http://localhost:${WEB_PORT:-4173}
     ports:
-      - "${WEBSITE_PORT:-4321}:80"
+      - "${WEB_BIND:-127.0.0.1}:${WEBSITE_PORT:-4321}:80"
+      - "[::1]:${WEBSITE_PORT:-4321}:80"
     depends_on:
       - web
 

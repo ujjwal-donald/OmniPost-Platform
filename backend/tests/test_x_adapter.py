@@ -126,3 +126,15 @@ def test_too_long_or_wrong_files_never_reach_x(x):
 def test_ai_captions_are_not_shortened_for_x_unless_asked():
     assert prompts.character_limit([]) == 2_200
     assert prompts.character_limit(["x", "facebook"]) == 280
+
+
+def test_a_long_run_of_brackets_is_counted_at_once():
+    """It used to take half a minute, and froze the app for everyone."""
+    import time
+
+    from app.services.publishing.x_text import weighted_length
+
+    started = time.monotonic()
+    assert weighted_length("https://" + ")" * 60_000 + "a") == 23
+    assert weighted_length("see https://a.com).") == 4 + 23 + 2
+    assert time.monotonic() - started < 1

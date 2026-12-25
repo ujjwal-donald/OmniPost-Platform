@@ -3,14 +3,14 @@ import Legal from '../layouts/Legal.astro';
 import { site } from '../site';
 ---
 <Legal title="Data Deletion" description={`How to delete your ${site.name} account and data, and disconnect Facebook, Instagram or LinkedIn.`}>
-<p id="code-note" class="note" hidden>We have received your deletion request. Your confirmation code is <strong id="code"></strong>. Keep it if you want to ask us about the request.</p>
+<p id="code-note" class="note" hidden>The data we received from Facebook and Instagram through your login has been deleted. Your confirmation code is <strong id="code"></strong>. Keep it if you want to ask us about the request.</p>
 
-<p>You can remove your data from {site.name} at any time. This page explains how, including what happens to data we received from Facebook, Instagram and LinkedIn.</p>
+<p>You can remove your data from {site.name} at any time. This page explains how, including what happens to data we received from Facebook, Instagram, LinkedIn and X.</p>
 
 <h2>Disconnect a social account</h2>
 <ol>
 <li>Sign in at <a href={site.loginUrl}>{site.loginUrl.replace(/^https?:\/\//, '')}</a>.</li>
-<li>Open <strong>Accounts</strong>.</li>
+<li>Open <strong>Social accounts</strong>.</li>
 <li>Choose the account and select <strong>Disconnect</strong>.</li>
 </ol>
 <p>Once disconnected, we stop using that account straight away: nothing more is published to it. You can also remove our access from the platform's own settings (for Facebook: Settings → Business integrations). To have the stored account details erased as well, use the request below.</p>
@@ -20,7 +20,14 @@ import { site } from '../site';
 <p>We may keep a small amount of data where the law requires it, and approval certificates that another workspace relies on, reduced to the minimum details.</p>
 
 <h2>Data from Meta (Facebook and Instagram)</h2>
-<p>If you remove {site.name} from your Facebook settings, Meta tells us and we stop using the accounts you connected through it. If you also asked Meta to delete your data, you will be sent to this page with a confirmation code, and we will erase what we received from Meta for you within 30 days.</p>
+<p>If you remove {site.name} from your Facebook settings, Meta tells us and we stop using the accounts you connected through it.</p>
+<p>If you also ask Meta to delete your data, we erase it as soon as Meta tells us, for every Page and Instagram account you connected through that login:</p>
+<ul>
+<li>the names and IDs of the accounts, and their access keys;</li>
+<li>the IDs and links of the posts we published there;</li>
+<li>the views, likes, comments and other numbers of those posts.</li>
+</ul>
+<p>Meta then sends you to this page with a confirmation code. The posts, photos and approval records your team made in {site.name} belong to the workspace and stay there; use the request above to delete those too. Posts already on Facebook or Instagram stay there until you delete them on Facebook or Instagram.</p>
 
 <h2>Questions</h2>
 <p>Contact our grievance officer, {site.grievanceOfficer}, at <a href={`mailto:${site.grievanceEmail}`}>{site.grievanceEmail}</a>.</p>

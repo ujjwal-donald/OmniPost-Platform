@@ -89,7 +89,12 @@ def collect_post_metrics() -> dict:
                 counts["later"] += row is not None
                 continue
             job, account = row
-            token = decrypt_token(account.access_token_encrypted)
+            try:
+                token = decrypt_token(account.access_token_encrypted)
+            except Exception as exc:  # noqa: BLE001 — one unreadable key must not stop everyone's numbers
+                logger.error("[Metrics] account %s: %s", account.id, type(exc).__name__)
+                resting.add(account.id)
+                continue
             if not token.startswith("mock-") and not settings.META_INSIGHTS_ENABLED:
                 continue          # the permissions aren't asked for yet, so every call would be refused
             ask = dict(platform=account.platform, post_id=job.result["platform_post_id"], access_token=token,
@@ -98,8 +103,17 @@ def collect_post_metrics() -> dict:
                        age_hours=(now - job.processed_at).total_seconds() / 3600)
             db.commit()           # no open transaction while the platform answers
             try:
-                numbers = insights.fetch(**ask)
+                try:
+                    numbers = insights.fetch(**ask)
+                except insights.InsightsError:
+                    raise
+                except Exception as exc:  # noqa: BLE001 — an answer in a shape we didn't expect
+                    logger.error("[Metrics] job %s: %s", job_id, type(exc).__name__)
+                    raise insights.InsightsError("refused") from None
             except insights.InsightsError as exc:
+                db.refresh(account)      # it may have been disconnected or erased meanwhile
+                if not account.is_active:
+                    continue
                 if exc.kind in ("limited", "transient") and now - began < TRY_AGAIN_FOR:
                     if exc.kind == "limited":
                         resting.add(account.id)
@@ -116,6 +130,9 @@ def collect_post_metrics() -> dict:
                     _save(db, job_id, stage, error=exc.kind)
                 counts["refused"] += 1
             else:
+                db.refresh(account)
+                if not account.is_active:
+                    continue
                 _save(db, job_id, stage, numbers=numbers)
                 counts["saved"] += 1
             db.commit()

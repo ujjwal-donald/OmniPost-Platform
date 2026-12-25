@@ -20,6 +20,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request, sta
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
+from starlette.concurrency import run_in_threadpool
 
 from app.core.dependencies import (
     APPROVER_ROLES, client_ip, get_brand_access, get_current_user,
@@ -248,6 +249,8 @@ async def create_post(brand_id: UUID, req: PostCreate, request: Request,
                       db: AsyncSession = Depends(get_db),
                       user: User = Depends(get_current_user)):
     brand = await get_brand_access(brand_id, db, user)
+    if not brand.is_active:
+        raise HTTPException(status.HTTP_409_CONFLICT, "This brand was removed. Choose another one.")
 
     async def posts_created_this_month() -> int:
         # Counted from the usage log, not the posts table: deleting a post
@@ -508,22 +511,24 @@ async def approve_post(post_id: UUID, request: Request,
     # Guard 3: separation of duties — per-workspace. A one-person business
     # approves its own work; an agency switches this off. The owner may
     # always approve their own post; the record says it was self-approved.
-    self_approved = post.created_by == user.id
-    if self_approved:
-        workspace = await db.get(Workspace, member.workspace_id)
-        if workspace is None or not reviewers.may_approve_own(workspace, user.id):
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="You cannot approve a post you created. Another admin or the owner must review it.",
-            )
-    # Guard 4: VERIFY the submitted content — never recompute-and-bless.
-    # The reference is the hash recorded at SUBMIT time (an append-only
-    # row), not posts.content_hash, which any edit path could move.
+    # Whoever sent it for approval counts as its author too: a manager could
+    # otherwise rewrite a colleague's draft, send it in and approve it alone.
     submitted = await db.scalar(
         select(ApprovalLog)
         .where(ApprovalLog.post_id == post.id, ApprovalLog.action == ApprovalAction.SUBMITTED)
         .order_by(ApprovalLog.created_at.desc()).limit(1)
     )
+    self_approved = user.id in (post.created_by, submitted.user_id if submitted else None)
+    if self_approved:
+        workspace = await db.get(Workspace, member.workspace_id)
+        if workspace is None or not reviewers.may_approve_own(workspace, user.id):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="You cannot approve a post you wrote or sent for approval. Another manager or the owner must review it.",
+            )
+    # Guard 4: VERIFY the submitted content — never recompute-and-bless.
+    # The reference is the hash recorded at SUBMIT time (an append-only
+    # row), not posts.content_hash, which any edit path could move.
     if submitted is None or submitted.content_hash_at_action != post.content_hash \
             or not content_matches(post, post.content_hash):
         raise HTTPException(
@@ -637,6 +642,24 @@ async def _validated_accounts(post: Post, account_ids: list[UUID], db: AsyncSess
     return accounts
 
 
+async def _sent_since_approval(post: Post, db: AsyncSession) -> set[UUID]:
+    """Accounts this approved version already went to, is going to right now, or
+    may have gone to. It must never be sent to them a second time."""
+    approved_at = (select(func.max(ApprovalLog.created_at))
+                   .where(ApprovalLog.post_id == post.id, ApprovalLog.action == ApprovalAction.APPROVED).scalar_subquery())
+    return set((await db.scalars(select(PublishJob.social_account_id).where(
+        PublishJob.post_id == post.id, PublishJob.created_at >= approved_at,
+        PublishJob.status.in_((JobStatus.PROCESSING, JobStatus.COMPLETED, JobStatus.NEEDS_REVIEW))))).all())
+
+
+async def _refuse_second_send(post: Post, accounts: list[SocialAccount], db: AsyncSession) -> None:
+    sent = await _sent_since_approval(post, db)
+    names = [a.account_name for a in accounts if a.id in sent]
+    if names:
+        raise HTTPException(status.HTTP_409_CONFLICT,
+                            f"This post already went to {', '.join(names)}. Leave it out, so it isn't posted twice.")
+
+
 def _several_x_accounts(accounts: list[SocialAccount]) -> bool:
     """X's developer policy forbids the same post on more than one account."""
     return sum(a.platform == SocialPlatform.X for a in accounts) > 1
@@ -741,6 +764,7 @@ async def schedule_post(post_id: UUID, req: ScheduleRequest, request: Request,
 
     accounts = await _validated_accounts(post, req.social_account_ids, db)
     await _require_platforms_in_plan(db, member.workspace_id, accounts)
+    await _refuse_second_send(post, accounts, db)
 
     post.scheduled_at = req.scheduled_at
     post.timezone = req.timezone
@@ -778,6 +802,7 @@ async def publish_now(post_id: UUID, req: PublishNowRequest, request: Request,
 
     accounts = await _validated_accounts(post, req.social_account_ids, db)
     await _require_platforms_in_plan(db, member.workspace_id, accounts)
+    await _refuse_second_send(post, accounts, db)
 
     now = datetime.now(timezone.utc)
     post.status = PostStatus.SCHEDULED  # worker transitions to publishing
@@ -817,7 +842,9 @@ async def _dispatch_now(jobs: list[PublishJob], db: AsyncSession, post_id: UUID)
     try:
         from app.workers.tasks.publish import publish_post_task
         for job_id, task_id in claimed:
-            publish_post_task.apply_async(kwargs={"job_id": str(job_id)}, task_id=task_id)
+            # In a thread: with the broker down it waits, and must not hold up everyone else.
+            await run_in_threadpool(publish_post_task.apply_async, kwargs={"job_id": str(job_id)},
+                                    task_id=task_id, retry=False)
             sent += 1
     except Exception:  # noqa: BLE001 — Beat scan is the safety net
         logger.warning("immediate dispatch failed for post %s; Beat will pick it up", post_id, exc_info=True)
@@ -908,7 +935,7 @@ async def retry_post(post_id: UUID, req: RetryRequest, request: Request,
     now = datetime.now(timezone.utc)
     previous = []
     for job in candidates:
-        previous.append({"job_id": str(job.id), "status": job.status.value, "error": (job.error_message or "")[:300]})
+        previous.append({"job_id": str(job.id), "status": job.status.value})   # not the platform's own words: this row can never be erased
         job.status = JobStatus.QUEUED
         job.celery_task_id = None
         job.error_message = None
@@ -949,6 +976,9 @@ async def cancel_schedule(post_id: UUID, db: AsyncSession = Depends(get_db),
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
                             detail="Only the author or a workspace admin can unschedule this post.")
 
+    if await _sent_since_approval(post, db):
+        raise HTTPException(status.HTTP_409_CONFLICT,
+                            "This post is already going out, so it can't be cancelled any more.")
     await cancel_open_jobs(post, db, "Cancelled by user.")
     post.status = PostStatus.APPROVED  # approval stays valid — content unchanged
     post.scheduled_at = None

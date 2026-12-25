@@ -155,6 +155,9 @@ function acrossTabs<T>(fn: () => Promise<T>): Promise<T> {
   return locks ? locks.request("omnipost-auth-refresh", fn) : fn();
 }
 
+/** Read an answer nobody needs to the end. Until then the browser keeps its connection open. */
+const drain = (res: Response) => res.text().catch(() => "");
+
 const postRefresh = () => rawRequest("/auth/refresh", { method: "POST", csrf: true, noRefresh: true });
 
 /** Exchange the refresh cookie for a new access token. Never throws. */
@@ -167,10 +170,12 @@ export function refreshSession(): Promise<boolean> {
           // Browsers without the lock (or a tab that raced in just before it):
           // another tab may have just rotated the cookie. One retry picks up
           // the new one; a truly expired session gets 401 again.
+          await drain(res);
           await new Promise((r) => setTimeout(r, 400));
           res = await acrossTabs(postRefresh);
         }
         if (!res.ok) {
+          await drain(res);
           setAccessToken(null);
           return false;
         }
@@ -192,7 +197,10 @@ export function refreshSession(): Promise<boolean> {
 export async function api<T>(path: string, opts: RequestOptions = {}): Promise<T> {
   let res = await rawRequest(path, opts);
   if (res.status === 401 && !opts.noRefresh && accessToken !== null) {
-    if (await refreshSession()) res = await rawRequest(path, opts);
+    if (await refreshSession()) {
+      await drain(res);
+      res = await rawRequest(path, opts);
+    }
   }
   return parse<T>(res);
 }
@@ -201,7 +209,10 @@ export async function api<T>(path: string, opts: RequestOptions = {}): Promise<T
 export async function apiBlob(path: string, opts: RequestOptions = {}): Promise<Blob> {
   let res = await rawRequest(path, opts);
   if (res.status === 401 && !opts.noRefresh && accessToken !== null) {
-    if (await refreshSession()) res = await rawRequest(path, opts);
+    if (await refreshSession()) {
+      await drain(res);
+      res = await rawRequest(path, opts);
+    }
   }
   if (!res.ok) {
     const text = await res.text();

@@ -15,7 +15,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import type { Schemas } from "@/lib/api";
 import { deadlineLabel } from "@/lib/approvals";
-import { usePublicPageChrome } from "@/lib/publicPage";
+import { hashSecret, usePublicPageChrome } from "@/lib/publicPage";
 import { channelName } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -155,7 +155,7 @@ function ReceiptCard({ receipt, agency }: { receipt: Receipt; agency: string }) 
 
 export function ClientApprovalPage() {
   usePublicPageChrome("Review a post");
-  const token = useMemo(() => decodeURIComponent(window.location.hash.replace(/^#/, "")), []);
+  const token = useMemo(() => hashSecret(), []);
   const [view, setView] = useState<View | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
   const [loading, setLoading] = useState(true);

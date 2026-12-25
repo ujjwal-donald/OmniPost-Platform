@@ -146,11 +146,11 @@ class LinkedInAdapter(SocialPublishAdapter):
                 # the post may already exist → unknown outcome, never a retry.
                 try:
                     resp = client.post(f"{REST_BASE}/posts", headers=self._headers(access_token), json=body)
-                except (httpx.TimeoutException, httpx.NetworkError) as exc:
+                except httpx.RequestError as exc:
                     raise UnknownOutcomePublishError(f"LinkedIn publish request dropped: {exc}") from exc
         except httpx.TimeoutException as exc:
             raise RetryablePublishError(f"LinkedIn request timed out: {exc}") from exc
-        except httpx.NetworkError as exc:
+        except httpx.RequestError as exc:
             raise RetryablePublishError(f"LinkedIn network error: {exc}") from exc
 
         if resp.status_code not in (200, 201):

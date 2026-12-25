@@ -39,7 +39,7 @@ async def create_workspace(db, *, owner_id: UUID, name: str, plan_id: UUID | Non
     """A new workspace on the default plan (or `plan_id`), with its owner as
     the first member."""
     workspace = Workspace(
-        name=name.strip(), slug=generate_slug(name), owner_id=owner_id,
+        name=name.strip()[:255], slug=generate_slug(name), owner_id=owner_id,
         plan_id=plan_id or await get_default_plan_id(db),
     )
     db.add(workspace)
@@ -119,7 +119,7 @@ async def issue_setup_link(db, *, user_id: UUID, purpose: SetupTokenPurpose,
         user_id=user_id, token_hash=hash_setup_token(raw), purpose=purpose,
         expires_at=expires_at, created_by_user_id=created_by_user_id,
     ))
-    return f"{settings.FRONTEND_URL}/set-password?token={raw}", expires_at
+    return f"{settings.FRONTEND_URL}/set-password#{raw}", expires_at
 
 
 def hash_setup_token(raw: str) -> str:

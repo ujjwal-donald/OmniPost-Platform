@@ -16,7 +16,7 @@ from sqlalchemy import (
     Boolean, CheckConstraint, Column, DateTime, ForeignKey, Index, Integer, String, Text, func, text,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
-from sqlalchemy.orm import relationship
+from sqlalchemy.orm import relationship, validates
 
 from app.db.base import Base
 from app.models.enums import (
@@ -102,6 +102,12 @@ class Notification(Base):
     message = Column(String(300), nullable=False)
     read_at = Column(DateTime(timezone=True), nullable=True)
     created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now(), index=True)
+
+    @validates("actor_name")
+    def _fit(self, _key, value):
+        """People's names may be longer than the snapshot kept here; a long one
+        must not make approving fail."""
+        return value[:120] if isinstance(value, str) else value
 
 
 class ApprovalReminder(Base):

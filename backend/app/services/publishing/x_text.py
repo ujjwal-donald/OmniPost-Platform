@@ -34,7 +34,9 @@ def weighted_length(text: str) -> int:
         nonlocal links
         links += 1
         # A full stop or bracket after a link is not part of it.
-        return re.search(r"[.,;:!?)\]}'\"]*$", match.group()).group()
+        # rstrip, not a regex: "[...]*$" on 60,000 brackets took half a minute.
+        link = match.group()
+        return link[len(link.rstrip(".,;:!?)]}'\"")):]
 
     text = _LINK.sub(drop_link, text)
     text, emoji = _EMOJI.subn("", text)

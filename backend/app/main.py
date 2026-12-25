@@ -1,17 +1,21 @@
 """FastAPI application factory."""
+import json
 import logging
 import os
 from contextlib import asynccontextmanager
 
+import asyncpg
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import inspect
-from sqlalchemy.exc import DataError, IntegrityError
+from sqlalchemy.exc import DBAPIError, IntegrityError
 
 from app.api.v1.router import api_v1_router
 from app.config import settings
+from app.core.body_limit import BodyLimitMiddleware
 from app.core.middleware import RequestIDMiddleware, SecurityHeadersMiddleware
 from app.core.observability import init_error_reporting
 from app.services.features import PLAN_FEATURE_HEADER, PLAN_RESTRICTION_HEADER
@@ -87,17 +91,40 @@ def create_app() -> FastAPI:
     # Safety net under the Pydantic validators: a value the schema missed
     # (too long, wrong shape) must surface as a client error, never a 500
     # with a stack trace. The DB message itself is NOT echoed to the client.
-    @app.exception_handler(DataError)
-    async def _data_error(request: Request, exc: DataError):
-        logger.warning("DataError on %s %s: %s", request.method, request.url.path, exc.orig)
+    # asyncpg's errors arrive as a plain DBAPIError, not SQLAlchemy's DataError:
+    # class 22 is "bad value" (too long, a NUL character, out of range); a value
+    # it could not even send has its own DataError as the cause.
+    @app.exception_handler(DBAPIError)
+    async def _bad_value(request: Request, exc: DBAPIError):
+        code = str(getattr(exc.orig, "sqlstate", None) or getattr(exc.orig, "pgcode", None) or "")
+        if not code.startswith("22") and not isinstance(getattr(exc.orig, "__cause__", None), asyncpg.DataError):
+            raise exc
+        logger.warning("bad value on %s %s (%s)", request.method, request.url.path, code or "not sendable")
         return JSONResponse(status_code=422, content={"detail": "A field value is invalid or too long."})
+
+    @app.exception_handler(UnicodeEncodeError)
+    async def _bad_text(request: Request, exc: UnicodeEncodeError):
+        logger.warning("text that is not valid Unicode on %s %s", request.method, request.url.path)
+        return JSONResponse(status_code=422, content={"detail": "The text contains a character that can't be used."})
+
+    # Without the rejected value: it can be a password, and echoing broken
+    # characters back made the error answer itself fail.
+    @app.exception_handler(RequestValidationError)
+    async def _invalid(request: Request, exc: RequestValidationError):
+        errors = [{"type": e["type"], "loc": [str(x) if not isinstance(x, int) else x for x in e["loc"]], "msg": e["msg"]}
+                  for e in exc.errors()]
+        return Response(status_code=422, media_type="application/json", content=json.dumps({"detail": errors}))
 
     @app.exception_handler(IntegrityError)
     async def _integrity_error(request: Request, exc: IntegrityError):
-        logger.warning("IntegrityError on %s %s: %s", request.method, request.url.path, exc.orig)
+        # The constraint, never the message: that repeats the value, for example an email address.
+        cause = getattr(exc.orig, "__cause__", None)
+        logger.warning("IntegrityError on %s %s: %s", request.method, request.url.path,
+                       getattr(cause, "constraint_name", None) or type(exc.orig).__name__)
         return JSONResponse(status_code=409, content={"detail": "The request conflicts with existing data."})
 
     # Middleware added first runs innermost; CORS is added last = outermost.
+    app.add_middleware(BodyLimitMiddleware)
     app.add_middleware(SecurityHeadersMiddleware)
     app.add_middleware(RequestIDMiddleware)
     app.add_middleware(

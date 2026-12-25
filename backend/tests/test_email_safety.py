@@ -44,7 +44,7 @@ def linkable(text: str) -> list[str]:
 def emails(bad: str):
     """Every email we write, with `bad` in every place a person can type."""
     to = mailer.Recipient("victim@client.example", bad)
-    yield mailer.password_reset_email(to=to, link=f"{OWN}/set-password?token=t", hours=48)
+    yield mailer.password_reset_email(to=to, link=f"{OWN}/set-password#t", hours=48)
     yield mailer.approval_email(to=to, headline=f"{bad} asked you to approve “{bad}” for {bad}.",
                                 post_id=uuid.uuid4(), workspace_name=bad)
     for overdue, sender in ((True, bad), (False, None)):
@@ -54,7 +54,7 @@ def emails(bad: str):
 
 
 def is_ours(word: str) -> bool:
-    return (word in (f"{OWN}/settings", f"{OWN}/email/stop#t", f"{OWN}/set-password?token=t")
+    return (word in (f"{OWN}/settings", f"{OWN}/email/stop#t", f"{OWN}/set-password#t")
             or re.fullmatch(re.escape(OWN) + r"/posts/[0-9a-f-]{36}", word) is not None)
 
 

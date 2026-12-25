@@ -47,6 +47,14 @@ x-backend: &backend
     S3_ENDPOINT_URL: ${S3_ENDPOINT_URL:-}
     S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:?set S3_ACCESS_KEY_ID}
     S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?set S3_SECRET_ACCESS_KEY}
+    # smtp, or off until you have an email service ("console" is refused here).
+    EMAIL_BACKEND: ${EMAIL_BACKEND:-off}
+    EMAIL_FROM_ADDRESS: ${EMAIL_FROM_ADDRESS:-}
+    SMTP_HOST: ${SMTP_HOST:-}
+    SMTP_PORT: ${SMTP_PORT:-587}
+    SMTP_USERNAME: ${SMTP_USERNAME:-}
+    SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+    PRODUCT_NAME: ${PRODUCT_NAME:-OmniPost}
     # Visitors arrive through Caddy then nginx; nginx passes the real address.
     TRUST_X_FORWARDED_FOR: "true"
     TRUSTED_PROXY_COUNT: "1"
@@ -57,8 +65,10 @@ x-backend: &backend
     driver: json-file
     options: { max-size: "20m", max-file: "5" }
 
+# mem_limit: one service that runs wild is stopped alone, instead of taking the database with it.
 services:
   caddy:
+    mem_limit: 256m
     image: caddy:2.8-alpine
     restart: unless-stopped
     environment:
@@ -77,6 +87,7 @@ services:
 
   # The public website: static pages at the root domain.
   website:
+    mem_limit: 128m
     build:
       context: ../website
       args:
@@ -100,6 +111,7 @@ services:
     logging: *logging
 
   web:
+    mem_limit: 256m
     build:
       context: ../frontend
       args:
@@ -115,6 +127,7 @@ services:
     logging: *logging
 
   postgres:
+    mem_limit: 1g
     image: postgres:16-alpine
     restart: unless-stopped
     environment:
@@ -141,6 +154,7 @@ services:
     logging: *logging
 
   redis:
+    mem_limit: 256m
     image: redis:7-alpine
     restart: unless-stopped
     environment:
@@ -158,6 +172,7 @@ services:
   # One-off on every start: apply new migrations as the owner login. No demo
   # data. The first super admin is made by hand (see the header).
   migrate:
+    mem_limit: 512m
     <<: *backend
     restart: "no"
     environment:
@@ -169,11 +184,12 @@ services:
       redis: { condition: service_healthy }
 
   api:
+    mem_limit: 1536m
     <<: *backend
     environment:
       <<: *backend-env
       WEB_CONCURRENCY: ${API_WORKERS:-3}
-    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --no-server-header
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --no-server-header --no-access-log
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/ready', timeout=5)"]
       interval: 30s
@@ -184,6 +200,7 @@ services:
       migrate: { condition: service_completed_successfully }
 
   worker:
+    mem_limit: 1g
     <<: *backend
     command: celery -A app.workers.celery_app worker --loglevel=info --concurrency=${WORKER_CONCURRENCY:-2}
     depends_on:
@@ -191,6 +208,7 @@ services:
 
   # Exactly ONE beat: two would dispatch every due job twice as often.
   beat:
+    mem_limit: 256m
     <<: *backend
     command: celery -A app.workers.celery_app beat --loglevel=info --schedule /tmp/celerybeat-schedule
     depends_on:
@@ -200,6 +218,7 @@ services:
   # A copy on the same server is NOT a backup on its own: sync ./backups
   # off the server too (deploy/README.md, "Backups").
   backup:
+    mem_limit: 256m
     image: postgres:16-alpine
     restart: unless-stopped
     environment:

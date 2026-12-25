@@ -291,7 +291,7 @@ def test_somebody_who_took_the_address_first_cannot_join(api):
     assert api.post(f"{API}/auth/forgot-password", json={"email": squatter.email}).status_code == 200
     mailer.SENT.clear()
     _send()
-    reset = re.search(r"/set-password\?token=(\S+)", _to(squatter.email)[-1].text).group(1)
+    reset = re.search(r"/set-password#(\S+)", _to(squatter.email)[-1].text).group(1)
     assert api.post(f"{API}/auth/set-password", json={"token": reset, "password": PW}).status_code == 200
     # The squatter's access token had up to 30 minutes left; it is refused now.
     assert api.get(f"{API}/auth/me", headers=squatter.headers).status_code == 401
@@ -782,7 +782,7 @@ def test_a_password_link_staff_created_does_not_verify_the_address(api, db_exec,
         assert api.post(f"{API}/auth/login", json={"email": person.email, "password": "password123"}).status_code == 200
     db_exec("UPDATE users SET platform_role = 'super_admin' WHERE id = :u", u=staff.user_id)
     r = api.post(f"{API}/admin/users/{person.user_id}/setup-link", json={"reason": "forgot"}, headers=staff.headers)
-    token = r.json()["setup_link"].split("token=")[1]
+    token = r.json()["setup_link"].split("#")[1]
     assert api.post(f"{API}/auth/set-password", json={"token": token, "password": PW}).status_code == 200
     assert db_exec("SELECT email_verified_at FROM users WHERE id = :u", u=person.user_id).scalar() is None
 

@@ -30,6 +30,7 @@ Your own computer keeps using `backend/docker-compose.yml`, which is unchanged.
 ```sh
 git clone <repo> omnipost && cd omnipost/deploy
 cp .env.example .env
+chmod 600 .env                 # only you may read it
 nano .env                      # fill in EVERY value; .env.example says how to generate each
 docker compose -f docker-compose.prod.yml up -d --build
 ```

@@ -31,6 +31,7 @@ def get_async_engine():
     return create_async_engine(
         settings.DATABASE_URL,
         echo=False,
+        hide_parameters=True,   # error texts and Sentry must not repeat people's data
         pool_pre_ping=True,
         pool_size=settings.DB_POOL_SIZE,
         max_overflow=settings.DB_MAX_OVERFLOW,
@@ -62,6 +63,7 @@ def get_admin_async_engine():
     return create_async_engine(
         settings.ADMIN_DATABASE_URL or settings.DATABASE_URL,
         echo=False,
+        hide_parameters=True,   # error texts and Sentry must not repeat people's data
         pool_pre_ping=True,
         pool_size=2,
         max_overflow=3,
@@ -87,6 +89,7 @@ def get_sync_engine():
     return create_engine(
         settings.sync_database_url,
         echo=False,
+        hide_parameters=True,   # error texts and Sentry must not repeat people's data
         pool_pre_ping=True,
         pool_size=settings.DB_POOL_SIZE,
         max_overflow=settings.DB_MAX_OVERFLOW,

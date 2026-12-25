@@ -222,9 +222,10 @@ async def force_logout(user_id: UUID, req: Reasoned, request: Request,
     """End every session of a login, at once: the next request from every
     device is refused, whether or not its access token has run out."""
     await user_or_404(db, user_id)
-    ended = await _end_sessions(db, user_id)
+    # The person's row first: it holds back a refresh happening at the same moment.
     await db.execute(update(User).where(User.id == user_id)
                      .values(sessions_valid_after=datetime.now(timezone.utc)))
+    ended = await _end_sessions(db, user_id)
     admin_audit(db, admin, request, action=AuditAction.FORCE_LOGOUT, entity_type="User", entity_id=user_id,
                 reason=req.reason, changes={"after": {"sessions_ended": ended}})
     await db.commit()

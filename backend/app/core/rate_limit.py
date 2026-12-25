@@ -8,6 +8,7 @@ from fastapi import Depends, HTTPException, Request
 
 from app.config import settings
 from app.core.dependencies import client_ip
+from app.core.security import decode_access_token
 from app.db.session import get_db
 
 _redis: aioredis.Redis | None = None
@@ -16,7 +17,9 @@ _redis: aioredis.Redis | None = None
 def get_redis() -> aioredis.Redis:
     global _redis
     if _redis is None:
-        _redis = aioredis.from_url(settings.REDIS_URL, decode_responses=True)
+        _redis = aioredis.from_url(settings.REDIS_URL, decode_responses=True,
+                                  socket_connect_timeout=5, socket_timeout=2)   # a stuck Redis must not hold requests
+    # (5 seconds to connect: Windows first tries IPv6 for "localhost", which takes 2)
     return _redis
 
 
@@ -52,9 +55,21 @@ async def auth_rate_limit(request: Request) -> None:
         )
 
 
+def _caller(request: Request) -> str:
+    scheme, _, token = (request.headers.get("Authorization") or "").partition(" ")
+    if scheme.lower() == "bearer" and token:
+        try:
+            return f"user:{decode_access_token(token)['sub']}"
+        except Exception:  # noqa: BLE001 — not a valid sign-in: count the address
+            pass
+    return f"ip:{client_ip(request)}"
+
+
 async def workspace_rate_limit(request: Request) -> None:
-    """Dependency for workspace-scoped routes (path param workspace_id)."""
-    key = request.path_params.get("workspace_id") or client_ip(request)
+    """Dependency for workspace-scoped routes. Counted per person (or per
+    address without a valid sign-in): it runs before the login check, so one
+    bucket for the whole workspace let a stranger lock the team out."""
+    key = _caller(request)
     try:
         allowed, retry_after = await _hit(f"ws:{key}", settings.RATE_LIMIT_WORKSPACE_PER_MINUTE, 60)
     except Exception:  # noqa: BLE001
@@ -62,7 +77,7 @@ async def workspace_rate_limit(request: Request) -> None:
     if not allowed:
         raise HTTPException(
             status_code=429,
-            detail="Rate limit exceeded for this workspace.",
+            detail="Too many requests. Please wait a minute and try again.",
             headers={"Retry-After": str(retry_after)},
         )
 

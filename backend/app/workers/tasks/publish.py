@@ -28,7 +28,9 @@ from uuid import UUID, uuid4
 from app.workers.celery_app import celery_app
 from sqlalchemy import select, update
 
-from app.core.exceptions import PermanentPublishError, RetryablePublishError, UnknownOutcomePublishError
+from app.core.exceptions import (
+    PermanentPublishError, PublishError, RetryablePublishError, UnknownOutcomePublishError,
+)
 from app.core.security import content_matches, resolve_platform_content, resolve_platform_format
 from app.db.session import worker_session
 from app.models import (
@@ -215,28 +217,48 @@ def _fail_job(db, job: PublishJob, message: str, status: JobStatus = JobStatus.F
     _finalize_post(db, job.post_id)
 
 
+def _public_error(exc: Exception) -> str:
+    """What the customer may read. Our own publish errors are written for them;
+    anything else can name servers, files or settings."""
+    if isinstance(exc, PublishError):
+        return str(exc)
+    logger.error("[Publish] unexpected %s", type(exc).__name__, exc_info=exc)
+    return "Something went wrong on our side."
+
+
+def _others_under_way(db, job: PublishJob) -> bool:
+    """Is this post being sent, or already live, on another account?"""
+    return db.scalar(select(PublishJob.id).where(
+        PublishJob.post_id == job.post_id, PublishJob.id != job.id,
+        PublishJob.status.in_((JobStatus.PROCESSING, JobStatus.COMPLETED, JobStatus.NEEDS_REVIEW))).limit(1)) is not None
+
+
 def _retry_or_fail(task, db, job: PublishJob, exc: Exception):
     """Retry with jittered backoff while attempts remain, else fail the job.
     Unknown exceptions are NEVER classified as permanent."""
+    message = _public_error(exc)
     if task.request.retries >= task.max_retries:
-        _fail_job(db, job, f"Max retries exceeded: {exc}")
-        logger.error(f"[Publish] job {job.id} failed after max retries: {exc}")
-        return {"status": "failed", "error": str(exc)}
+        _fail_job(db, job, f"Max retries exceeded: {message}")
+        logger.error(f"[Publish] job {job.id} failed after max retries: {message}")
+        return {"status": "failed", "error": message}
 
     # Exponential backoff with jitter: ~1, 2, 4 minutes, capped at 15. (A
     # manual task.retry() ignores the decorator's retry_backoff settings.)
     countdown = int(min(900, 60 * 2 ** task.request.retries) * random.uniform(0.75, 1.0))
     job.status = JobStatus.QUEUED  # keep celery_task_id set — the Beat scan must not double-dispatch
-    job.error_message = str(exc)
+    job.error_message = message
     # Due again when the retry is: the stale-dispatch sweep measures from
     # here, so a pending retry is never mistaken for a lost message.
     job.scheduled_for = datetime.now(timezone.utc) + timedelta(seconds=countdown)
     post = db.get(Post, job.post_id)
-    if post and post.status == PostStatus.PUBLISHING:
+    # Back to "scheduled" only while nothing went out anywhere: a scheduled post
+    # can be cancelled, edited and sent again, and then account A got it twice.
+    if post and post.status == PostStatus.PUBLISHING and not _others_under_way(db, job):
         post.status = PostStatus.SCHEDULED
+    if post:
         post.retry_count += 1
     db.commit()
-    logger.warning(f"[Publish] job {job.id} temporary failure: {exc}. Retrying in {countdown}s…")
+    logger.warning(f"[Publish] job {job.id} temporary failure: {message}. Retrying in {countdown}s…")
     raise task.retry(exc=exc, countdown=countdown)
 
 
@@ -333,6 +355,11 @@ def publish_post_task(self, job_id: str):
             _fail_job(db, job, "Social account does not belong to this post's workspace.")
             return {"status": "failed", "reason": "workspace_mismatch"}
 
+        # Guard 5 — the brand was removed: its former client gets nothing more.
+        if not brand.is_active:
+            _fail_job(db, job, "The brand was removed. Nothing was posted.")
+            return {"status": "failed", "reason": "brand_inactive"}
+
         # COMMIT BARRIER — PROCESSING is durable before the platform call.
         post.status = PostStatus.PUBLISHING
         job.status = JobStatus.PROCESSING
@@ -396,7 +423,10 @@ def publish_post_task(self, job_id: str):
         # ── The platform accepted the post. Persist that FIRST, on its own
         # commit, so nothing below can cause a retry that publishes again.
         job.status = JobStatus.COMPLETED
-        job.result = result  # already filtered by the adapter contract
+        db.refresh(social_account)
+        # Erased meanwhile (Meta data deletion): the new post's id and link are Meta's data too.
+        erased = social_account.platform_account_id.startswith("erased-")
+        job.result = None if erased else result  # already filtered by the adapter contract
         job.processed_at = datetime.now(timezone.utc)
         db.commit()
 
@@ -408,8 +438,9 @@ def publish_post_task(self, job_id: str):
                 db, action=AuditAction.PUBLISH, entity_type="Post", entity_id=post.id,
                 workspace_id=brand.workspace_id, user_id=None,
                 user_email="(worker)", user_name="(publish worker)",
-                changes={"after": {"platform": social_account.platform.value,
-                                   "platform_post_id": result.get("platform_post_id")}},
+                # Our own job id, not the platform's post id: this row can never be
+                # erased, and a data-deletion request covers what came from Meta.
+                changes={"after": {"platform": social_account.platform.value, "publish_job_id": str(job.id)}},
             )
             _finalize_post(db, post.id)
         except Exception:  # noqa: BLE001 — bookkeeping must never re-run the publish

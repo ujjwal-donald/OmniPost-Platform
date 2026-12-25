@@ -36,7 +36,7 @@ def login(api, email, password):
 
 
 def token_of(link: str) -> str:
-    return link.split("token=")[1]
+    return link.split("#")[1]
 
 
 def new_email() -> str:
@@ -218,7 +218,7 @@ def test_create_a_login_with_its_own_workspace(api, admin):
     assert r.status_code == 201, r.text
     created = r.json()
     assert created["email"] == email and created["workspace_id"]
-    assert "/set-password?token=" in created["setup_link"]
+    assert "/set-password#" in created["setup_link"]
 
     # No password exists until the customer chooses one.
     assert login(api, email, "password123").status_code == 401

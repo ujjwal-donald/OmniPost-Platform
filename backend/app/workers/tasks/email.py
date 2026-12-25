@@ -11,12 +11,15 @@ holds one row lock, never a batch. Two workers cannot send the same email:
 the row is locked with SKIP LOCKED and re-checked before sending.
 """
 import logging
+import smtplib
+import time
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import and_, delete, func, or_, select, text
 
 from app.core.settings_registry import SETTINGS_BY_KEY
-from app.db.session import worker_session
+from app.db.session import get_sync_engine, worker_session
 from app.models import EmailOutbox, EmailStatus, PlatformSetting, WorkspaceInvitation
 from app.services import email as mailer
 from app.workers.celery_app import celery_app
@@ -25,6 +28,12 @@ logger = logging.getLogger(__name__)
 
 BATCH = 100
 RETENTION = timedelta(days=90)
+RUN_SECONDS = 50
+_SERVER_DOWN = (ConnectionError, TimeoutError, smtplib.SMTPConnectError, smtplib.SMTPServerDisconnected,
+                smtplib.SMTPAuthenticationError)
+_RUN_LOCK = 7_204_511      # any fixed number: PostgreSQL's name for "someone is sending emails"
+# How long after it was written an email is tried a second and a third time.
+RETRY_AFTER = {1: timedelta(minutes=5), 2: timedelta(minutes=45)}
 _FINISHED = (EmailStatus.SENT, EmailStatus.FAILED, EmailStatus.SKIPPED)
 
 
@@ -57,14 +66,44 @@ def _finish(row: EmailOutbox, status: EmailStatus, error: str | None = None) -> 
 @celery_app.task(name="app.workers.tasks.email.send_queued_emails")
 def send_queued_emails() -> dict:
     counts = {"sent": 0, "failed": 0, "skipped": 0, "retry": 0}
+    with one_run() as mine:
+        if mine:
+            _send_waiting(counts)
+    if any(counts.values()):
+        logger.info("[Email] %s", counts)
+    return counts
+
+
+@contextmanager
+def one_run():
+    """Only one run at a time, on all workers together: with a slow mail server
+    the runs piled up, took every worker, and no customer's post went out."""
+    with get_sync_engine().connect() as conn:
+        mine = conn.scalar(text("SELECT pg_try_advisory_lock(:k)"), {"k": _RUN_LOCK})
+        conn.commit()
+        try:
+            yield mine
+        finally:
+            if mine:
+                conn.execute(text("SELECT pg_advisory_unlock(:k)"), {"k": _RUN_LOCK})
+                conn.commit()
+
+
+def _send_waiting(counts: dict) -> None:
+    stop_at = time.monotonic() + RUN_SECONDS
     with worker_session() as db:
+        now = datetime.now(timezone.utc)
         ids = list(db.scalars(
-            select(EmailOutbox.id).where(EmailOutbox.status == EmailStatus.QUEUED)
+            select(EmailOutbox.id).where(EmailOutbox.status == EmailStatus.QUEUED, or_(
+                EmailOutbox.attempts == 0, *(and_(EmailOutbox.attempts == n, EmailOutbox.created_at <= now - wait)
+                                             for n, wait in RETRY_AFTER.items())))
             .order_by(EmailOutbox.created_at).limit(BATCH)
         ).all())
         cap = _daily_cap(db) if ids else 0
 
     for email_id in ids:
+        if time.monotonic() > stop_at:       # the rest goes with the next run, a minute later
+            break
         with worker_session() as db:
             row = db.scalar(select(EmailOutbox).where(EmailOutbox.id == email_id,
                                                       EmailOutbox.status == EmailStatus.QUEUED)
@@ -94,13 +133,12 @@ def send_queued_emails() -> dict:
                 else:
                     row.last_error = reason
                     counts["retry"] += 1
+                if isinstance(exc, _SERVER_DOWN):
+                    break                    # the server can't be reached: don't try the others now
                 continue
             _finish(row, EmailStatus.SENT)
             row.sent_at = now
             counts["sent"] += 1
-    if any(counts.values()):
-        logger.info("[Email] %s", counts)
-    return counts
 
 
 @celery_app.task(name="app.workers.tasks.email.cleanup_email_outbox")

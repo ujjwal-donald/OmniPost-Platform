@@ -225,6 +225,11 @@ async def resolve_public_link(db, raw_token: str, *, lock: bool = False):
     link = await db.scalar(stmt)
     if link is None or link.revoked_at is not None:
         raise LinkProblem("not_valid", 404, NOT_VALID)
+    # Made by someone who has left the team since: a dismissed employee must not
+    # be able to answer in the client's name with a link they kept.
+    if link.created_by is not None and await db.scalar(select(WorkspaceMember.id).where(
+            WorkspaceMember.workspace_id == link.workspace_id, WorkspaceMember.user_id == link.created_by)) is None:
+        raise LinkProblem("not_valid", 404, NOT_VALID)
     post_stmt = select(Post).options(selectinload(Post.media)).where(Post.id == link.post_id)
     if lock:
         post_stmt = post_stmt.with_for_update()

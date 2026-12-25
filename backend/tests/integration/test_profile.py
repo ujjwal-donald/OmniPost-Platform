@@ -127,7 +127,7 @@ def test_a_reset_link_sent_earlier_stops_working(api):
     user = register(api)
     assert api.post(f"{API}/auth/forgot-password", json={"email": user.email}).status_code == 200
     _send()
-    token = re.search(r"/set-password\?token=(\S+)", _to(user.email)[-1].text).group(1)
+    token = re.search(r"/set-password#(\S+)", _to(user.email)[-1].text).group(1)
     assert change(api, user).status_code == 200
     r = api.post(f"{API}/auth/set-password", json={"token": token, "password": "someone-elses-choice"})
     assert r.status_code == 400

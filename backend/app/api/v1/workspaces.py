@@ -14,7 +14,7 @@ from app.core.rate_limit import workspace_rate_limit
 from app.db.session import get_db
 from app.core.features import FEATURES
 from app.models import (
-    AuditAction, OperationType, Plan, UsageLog, User, Workspace, WorkspaceMember, WorkspaceRole,
+    ApprovalLink, AuditAction, OperationType, Plan, UsageLog, User, Workspace, WorkspaceMember, WorkspaceRole,
 )
 from app.schemas.schemas import (
     AddMemberRequest, MemberResponse, MemberRoleUpdate, MessageResponse, UsageSummaryResponse,
@@ -29,6 +29,7 @@ from app.services.features import require_feature, resolve_features
 from app.services.platform_settings import get_setting
 from app.services.storage import get_storage
 
+MAX_OWNED_WORKSPACES = 10
 router = APIRouter(prefix="/workspaces", tags=["Workspaces"], dependencies=[Depends(workspace_rate_limit)])
 
 
@@ -48,6 +49,11 @@ async def list_my_workspaces(db: AsyncSession = Depends(get_db),
 async def create_workspace(req: WorkspaceCreate, request: Request,
                            db: AsyncSession = Depends(get_db),
                            user: User = Depends(get_current_user)):
+    # Every workspace starts with its own free allowance, so they can't be endless.
+    await db.execute(select(User.id).where(User.id == user.id).with_for_update())
+    if await db.scalar(select(func.count(Workspace.id)).where(Workspace.owner_id == user.id)) >= MAX_OWNED_WORKSPACES:
+        raise HTTPException(status.HTTP_403_FORBIDDEN,
+                            f"One person can own at most {MAX_OWNED_WORKSPACES} workspaces. Contact support if you need more.")
     workspace = await accounts.create_workspace(db, owner_id=user.id, name=req.name)
     record_audit_event(
         db, action=AuditAction.CREATE, entity_type="Workspace", entity_id=workspace.id,
@@ -403,6 +409,9 @@ async def remove_member(workspace_id: UUID, member_user_id: UUID, request: Reque
     await accounts.void_invitations(db, workspace_id=workspace_id, user_id=member_user_id)
     released = await reviewers.release_manager_assignments(
         db, workspace_id=workspace_id, user_id=member_user_id, reason="no longer in this workspace")
+    links = await db.scalar(select(func.count(ApprovalLink.id)).where(
+        ApprovalLink.workspace_id == workspace_id, ApprovalLink.created_by == member_user_id,
+        ApprovalLink.decided_at.is_(None), ApprovalLink.revoked_at.is_(None), ApprovalLink.expires_at > func.now()))
     await db.execute(delete(WorkspaceMember).where(WorkspaceMember.id == member.id))
     record_audit_event(
         db, action=AuditAction.DELETE, entity_type="WorkspaceMember", entity_id=member_user_id,
@@ -411,7 +420,14 @@ async def remove_member(workspace_id: UUID, member_user_id: UUID, request: Reque
         ip_address=client_ip(request),
     )
     await db.commit()
-    return MessageResponse(message=f"{person.full_name} was removed from the team." + _moved(released))
+    return MessageResponse(message=f"{person.full_name} was removed from the team." + _moved(released) + _links_ended(links))
+
+
+def _links_ended(count: int) -> str:
+    if not count:
+        return ""
+    return (f" {count} client {'link' if count == 1 else 'links'} they sent stopped working: "
+            "share those posts with the client again.")
 
 
 def _moved(count: int) -> str:

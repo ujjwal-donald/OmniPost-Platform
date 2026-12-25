@@ -2,7 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
-import { authApi, onSessionChange, refreshSession, setAccessToken, type Schemas, type User } from "./api";
+import { ApiError, authApi, onSessionChange, refreshSession, setAccessToken, type Schemas, type User } from "./api";
 import { useTheme, type Theme } from "./theme";
 
 type AuthStatus = "loading" | "signed-in" | "signed-out";
@@ -25,6 +25,9 @@ type AuthContextValue = {
   changePassword: (current: string, next: string) => Promise<void>;
 };
 
+/** Messages to this app in the browser's other tabs. */
+const otherTabs = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel("omnipost-session");
+
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -41,6 +44,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(u);
       setTheme(u.theme_preference);
       setStatus("signed-in");
+      otherTabs?.postMessage({ signedIn: u.id });
     },
     [setTheme],
   );
@@ -81,6 +85,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [queryClient],
   );
 
+  // All tabs share one sign-in cookie. Signed out in one: signed out in all.
+  // Somebody else signed in: start afresh, or this tab would act in their name
+  // while still showing the first person's data.
+  useEffect(() => {
+    if (!otherTabs) return;
+    const heard = (e: MessageEvent<{ signedIn: string | null }>) => {
+      if (e.data.signedIn === null) setAccessToken(null);
+      else if (user && user.id !== e.data.signedIn) window.location.reload();
+    };
+    otherTabs.addEventListener("message", heard);
+    return () => otherTabs.removeEventListener("message", heard);
+  }, [user]);
+
   const login = useCallback(async (email: string, password: string) => {
     const res = await authApi.login(email, password);
     setAccessToken(res.access_token);
@@ -102,9 +119,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const logout = useCallback(async () => {
     try {
       await authApi.logout();
-    } finally {
-      setAccessToken(null);
+    } catch (e) {
+      // Offline, or the server is down: the sign-in cookie still works, so don't
+      // show a sign-in page as if they were out. (A refusal means there is no session left.)
+      if (!(e instanceof ApiError) || e.status === 0 || e.status >= 500) {
+        toast.error("You are still signed in: the server can’t be reached. Try again in a moment.");
+        return;
+      }
     }
+    setAccessToken(null);
+    otherTabs?.postMessage({ signedIn: null });
   }, []);
 
   const setThemePreference = useCallback(

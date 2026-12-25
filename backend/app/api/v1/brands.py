@@ -13,7 +13,7 @@ from app.core.dependencies import (
 )
 from app.core.rate_limit import workspace_rate_limit
 from app.db.session import get_db
-from app.models import ApprovalLink, AuditAction, Brand, Post, User, WorkspaceRole
+from app.models import ApprovalLink, AuditAction, Brand, Post, PostStatus, User, WorkspaceRole
 from app.schemas.schemas import BrandCreate, BrandLogoResponse, BrandResponse, BrandUpdate, MessageResponse
 from app.services.audit import record_audit_event
 from app.services import approval_deadlines as deadlines
@@ -180,6 +180,13 @@ async def deactivate_brand(brand_id: UUID, request: Request,
     require_role(member, WorkspaceRole.OWNER, WorkspaceRole.ADMIN)
 
     brand.is_active = False
+    # Nothing more goes to this client: scheduled posts go back to "approved".
+    from app.api.v1.posts import cancel_open_jobs  # local import avoids cycle at module load
+
+    for post in (await db.scalars(select(Post).where(Post.brand_id == brand.id, Post.status == PostStatus.SCHEDULED)
+                                  .with_for_update())).all():
+        await cancel_open_jobs(post, db, "The brand was removed.")
+        post.status, post.scheduled_at = PostStatus.APPROVED, None
     # D13: a deactivated brand's client links stop working at once.
     revoked = (await db.execute(
         update(ApprovalLink)

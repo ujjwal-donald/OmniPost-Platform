@@ -156,7 +156,7 @@ def test_forgot_password_by_email(api, db_exec):
     _send()
     [mail] = _to(user.email)
     assert mail.kind == "password_reset" and len(mailer.SENT) == 1
-    token = re.search(r"/set-password\?token=(\S+)", mail.text).group(1)
+    token = re.search(r"/set-password#(\S+)", mail.text).group(1)
     row = db_exec("SELECT status::text, body_encrypted FROM email_outbox WHERE kind = 'password_reset' "
                   "AND to_email = :e", e=user.email).one()
     assert row.status == "sent" and row.body_encrypted is None
@@ -188,8 +188,11 @@ def test_failed_sends_retry_then_give_up_and_daily_cap(api, db_exec, monkeypatch
         raise ConnectionRefusedError("smtp down: user=secret")
 
     monkeypatch.setattr(mailer, "deliver", broken)
-    assert _send()["retry"] == 1 and _send()["retry"] == 1
-    assert _send()["failed"] == 1
+    assert _send()["retry"] == 1
+    assert _send() == {"sent": 0, "failed": 0, "skipped": 0, "retry": 0}      # not again at once
+    for minutes, outcome in ((6, "retry"), (46, "failed")):
+        db_exec("UPDATE email_outbox SET created_at = now() - make_interval(mins => :m) WHERE post_id = :p", m=minutes, p=post_id)
+        assert _send()[outcome] == 1
     row = db_exec("SELECT status::text, attempts, last_error, body_encrypted FROM email_outbox "
                   "WHERE post_id = :p", p=post_id).one()
     assert (row.status, row.attempts, row.last_error, row.body_encrypted) == \

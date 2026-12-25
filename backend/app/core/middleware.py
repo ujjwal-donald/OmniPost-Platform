@@ -37,6 +37,8 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         # A route may set a stricter policy (the public approval pages use no-referrer).
         response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
         response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+        if request.url.path.startswith("/api/"):   # customers' data: never kept by a browser or proxy
+            response.headers.setdefault("Cache-Control", "no-store")
         if settings.is_production:
             response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
         if not request.url.path.startswith(_DOCS_PATHS):

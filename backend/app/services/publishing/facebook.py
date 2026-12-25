@@ -124,7 +124,7 @@ class FacebookAdapter(SocialPublishAdapter):
             raise
         except httpx.TimeoutException as exc:
             raise RetryablePublishError(f"Facebook request timed out: {exc}") from exc
-        except httpx.NetworkError as exc:
+        except httpx.RequestError as exc:
             raise RetryablePublishError(f"Facebook network error: {exc}") from exc
 
     @staticmethod
@@ -149,7 +149,7 @@ class FacebookAdapter(SocialPublishAdapter):
         options = {"timeout": self.VIDEO_TIMEOUT_SECONDS} if path == "videos" else {}
         try:
             resp = client.post(graph_url(f"/{page_id}/{path}"), data=payload, **options)
-        except (httpx.TimeoutException, httpx.NetworkError) as exc:
+        except httpx.RequestError as exc:
             # The request may have reached Facebook and been posted.
             raise UnknownOutcomePublishError(f"Facebook publish request dropped: {exc}") from exc
         if resp.status_code != 200:

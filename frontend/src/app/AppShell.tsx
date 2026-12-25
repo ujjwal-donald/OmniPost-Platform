@@ -6,7 +6,6 @@ import {
   ChevronsUpDown,
   FileText,
   House,
-  Infinity as InfinityIcon,
   LayoutGrid,
   LayoutTemplate,
   Link2,
@@ -311,8 +310,9 @@ function SidebarWorkspace() {
   const { workspace, workspaces } = useWorkspace();
   const body = (
     <span className="flex min-w-0 flex-1 items-center gap-3">
-      <span className="grid size-10 shrink-0 place-items-center rounded-xl border border-eyebrow/60 bg-accent text-eyebrow">
-        <InfinityIcon className="size-5" strokeWidth={2} aria-hidden="true" />
+      {/* The product's initial, as on the sign-in page. Not an infinity loop: that is Meta's own mark. */}
+      <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-xl border border-eyebrow/60 bg-accent text-lg font-semibold text-eyebrow">
+        <Initials text={PRODUCT_INITIAL} />
       </span>
       <span className="flex min-w-0 flex-col text-left leading-tight">
         <span className="font-display text-[21px] font-semibold text-foreground">{PRODUCT_NAME}</span>

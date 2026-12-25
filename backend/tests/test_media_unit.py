@@ -40,14 +40,14 @@ def test_photo_comes_out_upright_without_location(fmt, ext, orientation):
 
 
 def test_colour_profile_is_kept():
-    img = Image.open(io.BytesIO(_strip_exif(phone_photo("JPEG", 6), ".jpg")))
+    img = Image.open(io.BytesIO(_strip_exif(phone_photo("JPEG", 6), "image/jpeg")))
     assert img.info.get("icc_profile") == b"fake-icc-profile"
 
 
 def test_gif_is_left_alone():
     out = io.BytesIO()
     Image.new("P", (4, 4)).save(out, format="GIF")
-    assert _strip_exif(out.getvalue(), ".gif") == out.getvalue()
+    assert _strip_exif(out.getvalue(), "image/gif") == out.getvalue()
 
 
 # ── Smaller copy for the app's screens ──────────────────────────────────

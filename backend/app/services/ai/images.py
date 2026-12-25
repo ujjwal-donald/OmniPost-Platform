@@ -17,6 +17,8 @@ from uuid import UUID
 
 from fastapi import HTTPException, status
 from PIL import Image
+
+from app.services.images import open_photo
 from sqlalchemy import select
 from starlette.concurrency import run_in_threadpool
 
@@ -54,7 +56,7 @@ class AIImage:
 def prepare(data: bytes) -> AIImage:
     """Upright pixels at most AI_IMAGE_MAX_EDGE long, as a JPEG (a GIF's
     first frame; transparency on white)."""
-    img = Image.open(io.BytesIO(data))
+    img = open_photo(data)
     img.seek(0)
     if img.mode in ("RGBA", "LA", "P"):
         img = img.convert("RGBA")

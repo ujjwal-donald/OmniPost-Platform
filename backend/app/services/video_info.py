@@ -7,9 +7,14 @@ import struct
 from typing import Iterator
 
 
+MAX_BOXES = 5_000
+
+
 def _boxes(data: bytes, start: int, end: int) -> Iterator[tuple[bytes, int, int]]:
     """(type, content start, content end) of each box between start and end."""
-    while start + 8 <= end:
+    for _ in range(MAX_BOXES):     # a real file has a handful; 100 MB of empty ones took seconds
+        if start + 8 > end:
+            return
         size, kind = struct.unpack_from(">I4s", data, start)
         header = 8
         if size == 1:

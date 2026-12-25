@@ -10,13 +10,13 @@ import { useMemo, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import type { Schemas } from "@/lib/api";
-import { usePublicPageChrome } from "@/lib/publicPage";
+import { hashSecret, usePublicPageChrome } from "@/lib/publicPage";
 
 type Stopped = Schemas["StopResponse"];
 
 export function EmailStopPage() {
   usePublicPageChrome("Stop reminder emails");
-  const token = useMemo(() => decodeURIComponent(window.location.hash.replace(/^#/, "")), []);
+  const token = useMemo(() => hashSecret(), []);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<Stopped | null>(null);
   const [error, setError] = useState<string | null>(null);

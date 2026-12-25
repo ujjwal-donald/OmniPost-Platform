@@ -193,6 +193,11 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _production_guards(self):
+        if self.ENVIRONMENT not in ("development", "staging", "production", "test"):
+            # "prod" or "Production" used to switch every check below off, silently.
+            raise ValueError("ENVIRONMENT must be one of: development, staging, production, test.")
+        if self.ENVIRONMENT == "staging" and (self.SECRET_KEY in _PLACEHOLDER_SECRETS or len(self.SECRET_KEY) < 32):
+            raise ValueError("SECRET_KEY is a placeholder or shorter than 32 chars — refusing to start.")
         if self.ENVIRONMENT == "production":
             if self.SECRET_KEY in _PLACEHOLDER_SECRETS or len(self.SECRET_KEY) < 32:
                 raise ValueError("SECRET_KEY is a placeholder or shorter than 32 chars — refusing to start in production.")
@@ -203,6 +208,10 @@ class Settings(BaseSettings):
             if self.EMAIL_BACKEND not in ("smtp", "off"):
                 # "console" would write password-reset links into the logs.
                 raise ValueError("EMAIL_BACKEND must be smtp or off in production.")
+            if self.STORAGE_BACKEND != "s3":
+                raise ValueError("STORAGE_BACKEND must be s3 in production: local files are open to anyone with the link.")
+            if not self.FRONTEND_URL.startswith("https://"):
+                raise ValueError("FRONTEND_URL must be an https address in production.")
             if self.AI_PRACTICE_MODE:
                 raise ValueError("AI_PRACTICE_MODE must be off in production: customers would get placeholder text.")
         if self.EMAIL_BACKEND not in ("console", "smtp", "off", "memory"):

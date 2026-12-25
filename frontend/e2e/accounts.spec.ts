@@ -46,8 +46,8 @@ test("forgot password: email link, new password, sign in", async ({ page, reques
   await page.getByRole("button", { name: "Email me a link" }).click();
   await expect(page.getByText(/we've sent a link to reset the password/i)).toBeVisible();
 
-  const link = linkIn(readEmail(account.email, "password_reset"), /https?:\/\/\S+\/set-password\?token=\S+/);
-  const path = new URL(link).pathname + new URL(link).search;   // the email names the configured site; use this one
+  const link = linkIn(readEmail(account.email, "password_reset"), /https?:\/\/\S+\/set-password#\S+/);
+  const path = new URL(link).pathname + new URL(link).hash;   // the email names the configured site; use this one
   await choosePassword(page, path, "a-brand-new-password-1");
 
   await expectSignInRefused(page, account.email, account.password, /Incorrect email or password/);
@@ -73,12 +73,12 @@ test("staff: create, sign in, rename, reset password, deactivate", async ({ page
     "Full name": "Nina Newcomer", "Email": email, "New workspace name": "Nina's Studio",
   });
   const firstLink = await created.getByLabel("Set-password link").inputValue();
-  expect(firstLink).toContain("/set-password?token=");
+  expect(firstLink).toContain("/set-password#");
   await finishSlip(page);
 
   // The person chooses a password and signs in, on their own device.
   const person = await anotherDevice(browser, baseURL);
-  await choosePassword(person, new URL(firstLink).pathname + new URL(firstLink).search, "nina-password-111");
+  await choosePassword(person, new URL(firstLink).pathname + new URL(firstLink).hash, "nina-password-111");
   await signIn(person, { email, password: "nina-password-111" });
 
   // Staff renames the login.
@@ -95,7 +95,7 @@ test("staff: create, sign in, rename, reset password, deactivate", async ({ page
   const issued = await confirmSlip(page, "Issue link");
   const resetLink = await issued.getByLabel("Set-password link").inputValue();
   await finishSlip(page);
-  await choosePassword(person, new URL(resetLink).pathname + new URL(resetLink).search, "nina-password-222");
+  await choosePassword(person, new URL(resetLink).pathname + new URL(resetLink).hash, "nina-password-222");
   await expectSignInRefused(person, email, "nina-password-111", /Incorrect email or password/);
   await signIn(person, { email, password: "nina-password-222" });
 

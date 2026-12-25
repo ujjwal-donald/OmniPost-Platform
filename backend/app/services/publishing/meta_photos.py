@@ -9,6 +9,8 @@ import os
 
 from PIL import Image
 
+from app.services.images import open_photo
+
 from app.core.exceptions import PermanentPublishError
 
 _MB = 1024 * 1024
@@ -21,7 +23,7 @@ MAX_EDGE = 2160   # Instagram shows at most 1440 px wide
 
 
 def to_jpeg(data: bytes) -> bytes:
-    img = Image.open(io.BytesIO(data))
+    img = open_photo(data)
     icc_profile = img.info.get("icc_profile") if img.mode in ("RGB", "RGBA", "P") else None
     if img.mode in ("RGBA", "LA", "PA") or "transparency" in img.info:
         # JPEG has no transparency: put the picture on white, not black.

@@ -18,7 +18,7 @@ from datetime import datetime, timedelta, timezone
 
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import and_, delete, exists, func, or_, select, update
+from sqlalchemy import and_, delete, exists, func, or_, select, true, tuple_, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import aliased
 
@@ -296,7 +296,27 @@ def _email_client(db, *, post: Post, brand: Brand, workspace: Workspace, stage: 
 
 @celery_app.task(name="app.workers.tasks.approvals.send_approval_reminders")
 def send_approval_reminders() -> dict:
+    """In pages, each saved on its own: posts already reminded stay in the list
+    until they are escalated, and 500 of them used to hide everyone else's."""
     now = datetime.now(timezone.utc)
+    sent = released = 0
+    after = None
+    for _ in range(REMINDER_PAGES):
+        page_sent, page_released, after = _remind_page(now, after)
+        sent, released = sent + page_sent, released + page_released
+        if after is None:
+            break
+    if sent:
+        logger.info("[Approvals] sent %d deadline reminders, released %d", sent, released)
+    return {"sent": sent, "released": released}
+
+
+REMINDER_PAGE = 500
+REMINDER_PAGES = 40
+
+
+def _remind_page(now: datetime, after: tuple | None) -> tuple[int, int, tuple | None]:
+    """(sent, released, where the next page starts or None)."""
     sent = released = 0
     with worker_session() as db:
         bounds = deadlines.due_bounds_sync(db)
@@ -313,12 +333,14 @@ def send_approval_reminders() -> dict:
                    Brand.is_active.is_(True),
                    Workspace.status != WorkspaceStatus.SUSPENDED,
                    ~escalated_already)
-            .order_by(Post.approval_due_at)
+            .where(tuple_(Post.approval_due_at, Post.id) > after if after else true())
+            .order_by(Post.approval_due_at, Post.id)
             .with_for_update(of=Post, skip_locked=True)
-            .limit(500)
+            .limit(REMINDER_PAGE)
         ).all()
         if not rows:
-            return {"sent": 0, "released": 0}
+            return 0, 0, None
+        following = (rows[-1][0].approval_due_at, rows[-1][0].id) if len(rows) == REMINDER_PAGE else None
 
         features = resolve_features_bulk_sync(db, list({ws.id for _p, _b, ws, _s in rows}),
                                               ("approval_reminders", "email_notifications"))
@@ -367,6 +389,4 @@ def send_approval_reminders() -> dict:
                     and reviewers.current_assignee(post).is_set):
                 reviewers.release_one(db, post, workspace_id=workspace.id, reason="overdue", overdue=True)
                 released += 1
-    if sent:
-        logger.info("[Approvals] sent %d deadline reminders, released %d", sent, released)
-    return {"sent": sent, "released": released}
+    return sent, released, following

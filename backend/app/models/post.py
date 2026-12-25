@@ -5,7 +5,7 @@ from sqlalchemy import (
     Integer, String, Text, func,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
-from sqlalchemy.orm import relationship
+from sqlalchemy.orm import relationship, validates
 
 from app.db.base import Base
 from app.models.enums import ApprovalAction, MediaType, PostStatus, pg_enum
@@ -78,6 +78,12 @@ class Post(Base):
     )
     publish_jobs = relationship("PublishJob", back_populates="post", cascade="all, delete-orphan")
 
+    @validates("assigned_name")
+    def _fit(self, _key, value):
+        """People's names may be longer than the snapshot kept here; a long one
+        must not make approving fail."""
+        return value[:120] if isinstance(value, str) else value
+
 
 class PostMedia(Base):
     __tablename__ = "post_media"
@@ -130,3 +136,9 @@ class ApprovalLog(Base):
     created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
 
     post = relationship("Post", back_populates="approval_logs")
+
+    @validates("actor_name", "assigned_name")
+    def _fit(self, _key, value):
+        """People's names may be longer than the snapshot kept here; a long one
+        must not make approving fail."""
+        return value[:120] if isinstance(value, str) else value

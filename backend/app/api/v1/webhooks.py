@@ -12,12 +12,15 @@ import logging
 import uuid
 
 from fastapi import APIRouter, Form, HTTPException, status
-from sqlalchemy import delete, or_, select
+from sqlalchemy import case, delete, or_, select, update
 
 from app.config import settings
 from app.db.session import get_async_session_factory
-from app.models import AuditAction, PostMetricSnapshot, PublishJob, SocialAccount, SocialPlatform
+from app.models import (
+    AuditAction, EmailOutbox, Notification, NotificationType, Post, PostMetricSnapshot, PublishJob, SocialAccount, SocialPlatform,
+)
 from app.services.audit import record_audit_event
+from app.services.encryption import encrypt_token
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/webhooks", tags=["Webhooks"])
@@ -42,45 +45,81 @@ def _parse_signed_request(signed_request: str) -> dict:
                             detail="Invalid signed_request") from None
 
 
+def _accounts_of(platform_user_id: str):
+    """Every Page and Instagram account connected through this person's Facebook login."""
+    return select(SocialAccount).where(
+        SocialAccount.platform.in_([SocialPlatform.FACEBOOK, SocialPlatform.INSTAGRAM]),
+        or_(SocialAccount.platform_account_id == platform_user_id,
+            SocialAccount.platform_metadata["fb_user_id"].astext == platform_user_id))
+
+
+def _record(db, account: SocialAccount, action: AuditAction, reason: str) -> None:
+    record_audit_event(
+        db, action=action, entity_type="SocialAccount",
+        entity_id=account.id, workspace_id=account.workspace_id,
+        user_id=None, user_email="(meta-webhook)", user_name="(meta-webhook)",
+        changes={"after": {"reason": reason}},
+    )
+
+
 async def _deactivate_user_accounts(platform_user_id: str, reason: str) -> int:
-    count = 0
-    async with get_async_session_factory()() as db:
-        result = await db.execute(
-            select(SocialAccount).where(
-                SocialAccount.platform.in_([SocialPlatform.FACEBOOK, SocialPlatform.INSTAGRAM]),
-                SocialAccount.is_active == True,  # noqa: E712
-            )
-        )
-        for account in result.scalars().all():
-            meta = account.platform_metadata or {}
-            if platform_user_id in (account.platform_account_id, meta.get("fb_user_id")):
-                account.is_active = False
-                account.needs_reauth = True
-                record_audit_event(
-                    db, action=AuditAction.DISCONNECT, entity_type="SocialAccount",
-                    entity_id=account.id, workspace_id=account.workspace_id,
-                    user_id=None, user_email="(meta-webhook)", user_name="(meta-webhook)",
-                    changes={"after": {"reason": reason}},
-                )
-                count += 1
-        await db.commit()
-    return count
-
-
-async def _delete_numbers(platform_user_id: str) -> None:
-    """The post numbers we read from Meta through this person's login, also for
-    accounts disconnected earlier."""
     if not platform_user_id:
-        return
+        return 0
     async with get_async_session_factory()() as db:
-        accounts = select(SocialAccount.id).where(
-            SocialAccount.platform.in_([SocialPlatform.FACEBOOK, SocialPlatform.INSTAGRAM]),
-            or_(SocialAccount.platform_account_id == platform_user_id,
-                SocialAccount.platform_metadata["fb_user_id"].astext == platform_user_id))
-        jobs = select(PublishJob.id).where(PublishJob.social_account_id.in_(accounts))
-        await db.execute(delete(PostMetricSnapshot).where(PostMetricSnapshot.publish_job_id.in_(jobs))
-                         .execution_options(synchronize_session=False))
+        accounts = (await db.scalars(_accounts_of(platform_user_id).where(SocialAccount.is_active.is_(True)))).all()
+        for account in accounts:
+            account.is_active = False
+            account.needs_reauth = True
+            account.access_token_encrypted, account.refresh_token_encrypted = encrypt_token(""), None
+            _record(db, account, AuditAction.DISCONNECT, reason)
         await db.commit()
+    return len(accounts)
+
+
+async def _erase_user_accounts(platform_user_id: str) -> int:
+    """Meta was asked to delete this person's data: erase everything we got from
+    Meta through their login, now, also for accounts disconnected long ago.
+
+    The rows stay, emptied, because posts and approvals point at them; what the
+    team wrote itself is theirs and is not touched. Connecting the same Page
+    again makes a new row (the old one no longer has its id)."""
+    if not platform_user_id:
+        return 0
+    async with get_async_session_factory()() as db:
+        accounts = (await db.scalars(_accounts_of(platform_user_id).with_for_update())).all()
+        ids = [a.id for a in accounts]
+        if not ids:
+            return 0
+        jobs = select(PublishJob.id).where(PublishJob.social_account_id.in_(ids))
+        posts = select(PublishJob.post_id).where(PublishJob.social_account_id.in_(ids))
+        keep = {"synchronize_session": False}
+        await db.execute(delete(PostMetricSnapshot).where(PostMetricSnapshot.publish_job_id.in_(jobs)).execution_options(**keep))
+        # The page's name is in the text of these notices, and in the per-post summary.
+        await db.execute(delete(Notification).where(
+            Notification.type == NotificationType.PUBLISH_FAILED, Notification.post_id.in_(posts)).execution_options(**keep))
+        await db.execute(delete(EmailOutbox).where(
+            EmailOutbox.kind == "publish_failed", EmailOutbox.post_id.in_(posts)).execution_options(**keep))
+        for account_id in ids:      # the summary is keyed by account: LinkedIn's part stays
+            await db.execute(update(Post).where(Post.id.in_(posts), Post.publish_result.is_not(None)).values(
+                publish_result=Post.publish_result.op("-")(str(account_id))).execution_options(**keep))
+        # Ids and links of posts on Meta, half-finished uploads, Meta's error texts.
+        await db.execute(update(PublishJob).where(PublishJob.social_account_id.in_(ids)).values(
+            result=None, publish_progress=None,
+            error_message=case((PublishJob.error_message.is_not(None), "The details were deleted at the account owner's request.")),
+        ).execution_options(**keep))
+        for account in accounts:
+            account.is_active = False
+            account.needs_reauth = True
+            account.account_name = "Deleted account"
+            account.account_type = None
+            account.platform_account_id = f"erased-{account.id}"
+            account.access_token_encrypted = encrypt_token("")
+            account.refresh_token_encrypted = None
+            account.token_expires_at = None
+            account.platform_metadata = {}
+            _record(db, account, AuditAction.DELETE, "Meta data deletion request: everything received from Meta was erased.")
+        await db.commit()
+    return len(ids)
 
 
 @router.post("/meta/deauthorize")
@@ -89,19 +128,19 @@ async def meta_deauthorize(signed_request: str = Form(...)):
     data = _parse_signed_request(signed_request)
     user_id = str(data.get("user_id", ""))
     count = await _deactivate_user_accounts(user_id, "User deauthorized the app on Facebook.")
-    logger.info(f"[Meta webhook] Deauthorize for {user_id}: {count} account(s) disabled")
+    logger.info(f"[Meta webhook] Deauthorize: {count} account(s) disabled")
     return {"status": "ok"}
 
 
 @router.post("/meta/data-deletion")
 async def meta_data_deletion(signed_request: str = Form(...)):
-    """Meta data-deletion request — must return a status URL + code."""
+    """Meta data-deletion request: erased before we answer. Must return a status URL + code."""
     data = _parse_signed_request(signed_request)
     user_id = str(data.get("user_id", ""))
-    await _deactivate_user_accounts(user_id, "Meta data deletion request.")
-    await _delete_numbers(user_id)
+    count = await _erase_user_accounts(user_id)
     confirmation_code = uuid.uuid4().hex
-    logger.info(f"[Meta webhook] Data deletion for {user_id}, code={confirmation_code}")
+    # The code, never the person's Facebook id: that is part of what was just deleted.
+    logger.info(f"[Meta webhook] Data deletion done, code={confirmation_code}: {count} account(s) erased")
     return {
         "url": f"{settings.website_url}/data-deletion?code={confirmation_code}",
         "confirmation_code": confirmation_code,

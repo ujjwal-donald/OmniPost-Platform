@@ -15,6 +15,12 @@ from app.config import settings
 logger = logging.getLogger("app")
 
 
+def _without_query(event, _hint):
+    """The part after "?" carries sign-in codes from Facebook, LinkedIn and X."""
+    (event.get("request") or {}).pop("query_string", None)
+    return event
+
+
 def init_error_reporting(component: str) -> bool:
     """Start Sentry for one process kind ("api", "worker"). Returns True if on."""
     if not settings.SENTRY_DSN:
@@ -29,7 +35,12 @@ def init_error_reporting(component: str) -> bool:
         release=settings.APP_VERSION,
         send_default_pii=False,
         max_request_body_size="never",
-        event_scrubber=EventScrubber(denylist=[*DEFAULT_DENYLIST, "refresh_token", "fernet", "access_token_encrypted"]),
+        event_scrubber=EventScrubber(recursive=True, denylist=[
+            *DEFAULT_DENYLIST, "access_token", "refresh_token", "fernet", "access_token_encrypted", "media_urls", "link", "text"]),
+        # The values of local variables hold passwords, access tokens and reset links.
+        include_local_variables=False,
+        before_send=_without_query,
+        before_send_transaction=_without_query,
         traces_sample_rate=settings.SENTRY_TRACES_SAMPLE_RATE,
         # It would send request addresses along, and with them access tokens (see app/__init__.py).
         disabled_integrations=[HttpxIntegration()],

@@ -22,3 +22,12 @@ export function usePublicPageChrome(pageTitle: string) {
     };
   }, [pageTitle]);
 }
+
+/** The secret after "#" in the address; "" when the link was cut off or damaged ("#%" can't be decoded). */
+export function hashSecret(): string {
+  try {
+    return decodeURIComponent(window.location.hash.replace(/^#/, ""));
+  } catch {
+    return "";
+  }
+}

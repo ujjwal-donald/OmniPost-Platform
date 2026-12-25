@@ -6,6 +6,7 @@
 #   docker compose -f docker-compose.prod.yml exec -T backup \
 #     pg_restore --clean --if-exists --no-owner --role=omnipost_owner -d ai_content /backups/<file>.dump
 set -u
+umask 077   # the dumps hold everyone's data: readable by their owner only
 
 INTERVAL="${BACKUP_INTERVAL_SECONDS:-86400}"
 KEEP_DAYS="${BACKUP_KEEP_DAYS:-14}"

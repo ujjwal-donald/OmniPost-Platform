@@ -12,9 +12,11 @@ import { site } from '../site';
 <ul>
 <li><strong>Account details:</strong> your name, email address and a one-way hash of your password. We never store your password itself.</li>
 <li><strong>Workspace content:</strong> brands, posts, captions, images and videos, templates and calendars that you and your team create.</li>
-<li><strong>Client contacts:</strong> names and email addresses of client contacts that you add so they can receive approval links and reminders.</li>
+<li><strong>Client contacts:</strong> names, roles, WhatsApp numbers and email addresses of client contacts that you add so they can receive approval links and reminders.</li>
+<li><strong>People you invite:</strong> the email address of anyone you invite to your team, so that we can send the invitation.</li>
 <li><strong>Approval records:</strong> who approved or asked for changes, when, and which version of the post — kept as approval certificates.</li>
-<li><strong>Connected social accounts:</strong> when you connect Facebook, Instagram or LinkedIn, we store the account name and the access keys the platform gives us, encrypted.</li>
+<li><strong>Connected social accounts:</strong> when you connect Facebook, Instagram, LinkedIn or X, we store the account's name and ID, and the access keys the platform gives us, encrypted.</li>
+<li><strong>Published posts and their numbers:</strong> the ID and link of each post we publish for you, and, for Facebook and Instagram, how many views, people reached, likes, comments, shares, saves and clicks it had. We store the counts only: never the names of the people behind them, and never the text of comments.</li>
 <li><strong>Technical data:</strong> IP address, browser type and timestamps, used for security, rate limiting and audit logs.</li>
 <li><strong>Messages to us:</strong> what you send through the contact form or by email.</li>
 </ul>
@@ -27,13 +29,19 @@ import { site } from '../site';
 </ul>
 <p>We do not sell personal data, and we do not use your content to advertise to anyone.</p>
 
+<h3>Data from Facebook and Instagram</h3>
+<p>When you connect accounts through Facebook Login, we read the Pages you choose to share, the Instagram business account linked to each of them, and the numbers of the posts we published for you. We use this only to show you your accounts, publish the posts you approve and show you how they did, including in reports you make for your own clients. We do not sell it, use it for advertising, or combine it with data about other people. You can disconnect an account at any time, and <a href="/data-deletion">have this data deleted</a>.</p>
+
+<h3>AI writing</h3>
+<p>If your workspace uses AI writing, the brand description, the text and the post photos that someone gives to the AI writer are sent to our AI provider to write suggestions. A person always decides what is used. The workspace owner can switch AI writing off for everyone. We do not send the AI provider data we receive from Facebook, Instagram, LinkedIn or X.</p>
+
 <h2>4. Consent and your choices</h2>
 <p>We process personal data on the basis of your consent, given when you create an account or send us a message, and for legitimate uses allowed by law, such as keeping the service secure. You can withdraw consent at any time by deleting your account or writing to us; this does not affect processing that happened before.</p>
 
 <h2>5. Who we share it with</h2>
 <ul>
-<li><strong>Social platforms you connect</strong> (Meta and LinkedIn), only to publish the posts you schedule and read back their status.</li>
-<li><strong>Service providers</strong> that host our servers, store media and send our emails, under contracts that require them to protect the data.</li>
+<li><strong>Social platforms you connect</strong> (Meta, LinkedIn and X), only to publish the posts you schedule and read back their status and numbers.</li>
+<li><strong>Service providers</strong> that host our servers, store media, send our emails, report technical errors and, if you use it, provide AI writing, under contracts that require them to protect the data.</li>
 <li><strong>Your clients</strong> receive the posts you send them for approval.</li>
 <li><strong>Authorities</strong>, only when the law requires it.</li>
 </ul>
@@ -41,6 +49,8 @@ import { site } from '../site';
 
 <h2>6. How long we keep it</h2>
 <p>We keep account and workspace data while your account is active. When you delete your account, we delete or anonymise your personal data within 30 days, except records we must keep by law. Approval certificates may be kept longer where an agency needs them as proof of an approval, and then only with the minimum details.</p>
+
+<p>Data we received from a social platform is kept while the account is connected and the posts are in your workspace. If you ask Meta to delete your data, we erase it at once: see <a href="/data-deletion">Data Deletion</a>.</p>
 
 <h2>7. How we protect it</h2>
 <p>We use encrypted connections, encrypt connected social account keys, hash passwords, keep each workspace's data separate, and log important actions. See our <a href="/security">Security page</a>.</p>

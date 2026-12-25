@@ -156,7 +156,7 @@ class InstagramAdapter(SocialPublishAdapter):
             raise
         except httpx.TimeoutException as exc:
             raise RetryablePublishError(f"Instagram request timed out: {exc}") from exc
-        except httpx.NetworkError as exc:
+        except httpx.RequestError as exc:
             raise RetryablePublishError(f"Instagram network error: {exc}") from exc
 
     @staticmethod
@@ -246,7 +246,7 @@ class _Run:
         try:
             resp = self.client.post(graph_url(f"/{self.user}/media_publish"),
                                     data={"creation_id": creation_id, **self.auth})
-        except (httpx.TimeoutException, httpx.NetworkError) as exc:
+        except httpx.RequestError as exc:
             raise UnknownOutcomePublishError(f"Instagram media_publish request dropped: {exc}") from exc
         if resp.status_code != 200:
             _classify_meta_error(resp.status_code, _error_body(resp), "Instagram publish", final_write=True)
