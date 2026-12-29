@@ -32,6 +32,8 @@ os.environ.setdefault("META_APP_ID", "test-app-id")
 os.environ.setdefault("META_APP_SECRET", "test-app-secret")
 # Never the bucket in a developer's .env: tests upload and delete files.
 os.environ["STORAGE_BACKEND"] = "local"
+# Off as in a new installation, whatever a developer's .env says.
+os.environ["META_INSIGHTS_ENABLED"] = "false"
 # Integration tests register many users from one client IP.
 os.environ.setdefault("RATE_LIMIT_AUTH_ATTEMPTS", "10000")
 # ...and routes without a workspace in the path are limited per IP too.

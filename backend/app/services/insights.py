@@ -9,9 +9,11 @@ Names read in Meta's documents on 2026-12-24:
   views, reach and shares, for 24 hours, and none below five viewers.
 - Facebook: post_media_view and post_total_media_view_unique replaced
   post_impressions and post_impressions_unique (switched off by Meta).
+  Likes and comments come from the insights too: the post's own `reactions` and
+  `comments` fields need pages_read_user_content, which we don't ask for.
 
 LinkedIn needs a permission we don't have, and X charges for every read, so
-neither is read. Never run against the real Meta API yet.
+neither is read. First run against the real Meta API on 2026-12-29.
 """
 import hashlib
 import logging
@@ -103,23 +105,45 @@ def _instagram(client, post_id: str, auth: dict, post_format: str) -> dict:
         raise
 
 
+def _breakdown(body: dict, known: tuple[str, ...] = ()) -> dict[str, int] | None:
+    """A number split by kind: {"like": 3, "love": 1}. Empty means nobody did.
+    None when it isn't there, or has none of the `known` kinds: Meta renamed them."""
+    rows = body.get("data") or [{}]
+    value = ((rows[0].get("values") or [{}])[-1]).get("value")
+    if value in ({}, []):
+        return {}
+    if not isinstance(value, dict) or any(_count(v) is None for v in value.values()):
+        return None
+    if known and not set(known) & set(value):
+        logger.warning("[Insights] unknown kinds: %s", sorted(value))
+        return None
+    return value
+
+
+def _reactions(body: dict) -> dict:
+    kinds = _breakdown(body)
+    return {"likes": None if kinds is None else sum(kinds.values())}
+
+
+def _comments(body: dict) -> dict:
+    kinds = _breakdown(body, ("like", "comment", "share"))
+    return {"comments": None if kinds is None else kinds.get("comment", 0)}
+
+
 def _facebook(client, post_id: str, auth: dict, page_id: str | None) -> dict:
     if "_" not in post_id and page_id:     # a video upload answers with the video's own id
         post_id = f"{page_id}_{post_id}"
-    numbers = _named(_get(client, f"/{post_id}/insights", {"metric": ",".join(_FACEBOOK), "period": "lifetime"}, auth),
-                     _FACEBOOK)
-    # Each of these may need a permission of its own; the views are worth keeping without them.
-    for fields, read in (
-        ("shares,reactions.limit(0).summary(total_count)", lambda b: {
-            "likes": _count(((b.get("reactions") or {}).get("summary") or {}).get("total_count")),
-            "shares": _count((b.get("shares") or {}).get("count", 0)),   # left out when nobody shared it
-        }),
-        ("comments.limit(0).summary(total_count)", lambda b: {
-            "comments": _count(((b.get("comments") or {}).get("summary") or {}).get("total_count")),
-        }),
+    insights = f"/{post_id}/insights"
+    numbers = _named(_get(client, insights, {"metric": ",".join(_FACEBOOK), "period": "lifetime"}, auth), _FACEBOOK)
+    # Asked one by one: a refusal of one must not lose the others, nor the views.
+    for path, params, read in (
+        (insights, {"metric": "post_reactions_by_type_total", "period": "lifetime"}, _reactions),
+        (insights, {"metric": "post_activity_by_action_type", "period": "lifetime"}, _comments),
+        # Left out when nobody shared it.
+        (f"/{post_id}", {"fields": "shares"}, lambda b: {"shares": _count((b.get("shares") or {}).get("count", 0))}),
     ):
         try:
-            numbers.update(read(_get(client, f"/{post_id}", {"fields": fields}, auth)))
+            numbers.update(read(_get(client, path, params, auth)))
         except InsightsError as exc:
             if exc.kind in ("auth", "limited", "transient"):
                 raise

@@ -63,25 +63,51 @@ def test_a_story_asks_only_for_what_stories_have(meta):
     assert e.value.kind == "too_few"
 
 
-def test_facebook_puts_three_answers_together(meta):
+def test_facebook_puts_four_answers_together(meta):
     calls, answers = meta
     answers += [(200, named(post_media_view=500, post_total_media_view_unique=420, post_clicks=9)),
-                (200, {"id": "x", "reactions": {"data": [], "summary": {"total_count": 33}}}),     # no "shares": nobody did
-                (200, {"comments": {"summary": {"total_count": 4}}})]
-    assert read(P.FACEBOOK) == {"views": 500, "reach": 420, "likes": 33, "comments": 4, "shares": 0, "saves": None, "clicks": 9}
-    assert [c.url.path.split("/", 2)[2] for c in calls] == ["123_456/insights", "123_456", "123_456"]
+                (200, named(post_reactions_by_type_total={"like": 30, "love": 2, "wow": 1})),
+                (200, named(post_activity_by_action_type={"like": 33, "comment": 4, "share": 5})),
+                (200, {"id": "x", "shares": {"count": 6}})]
+    assert read(P.FACEBOOK) == {"views": 500, "reach": 420, "likes": 33, "comments": 4, "shares": 6, "saves": None, "clicks": 9}
+    assert [c.url.path.split("/", 2)[2] for c in calls] == ["123_456/insights"] * 3 + ["123_456"]
+    # These two fields need pages_read_user_content, which we don't have.
+    assert not any(w in str(c.url) for c in calls for w in ("reactions.limit", "comments.limit"))
 
 
-def test_facebook_keeps_the_views_when_comments_are_refused(meta):
+@pytest.mark.parametrize("nothing", [{}, []])
+def test_a_facebook_post_nobody_touched_has_zeros(meta, nothing):
     _, answers = meta
-    answers += [(200, named(post_media_view=500)), (200, {"reactions": {"summary": {"total_count": 3}}, "shares": {"count": 2}}), error(283)]
+    answers += [(200, named(post_media_view=1)), (200, named(post_reactions_by_type_total=nothing)),
+                (200, named(post_activity_by_action_type=nothing)), (200, {"id": "x"})]
     got = read(P.FACEBOOK)
-    assert (got["views"], got["likes"], got["shares"], got["comments"]) == (500, 3, 2, None)
+    assert (got["likes"], got["comments"], got["shares"]) == (0, 0, 0)
+
+
+@pytest.mark.parametrize("refused,lost", [(0, "likes"), (1, "comments"), (2, "shares")])
+def test_facebook_keeps_the_rest_when_one_answer_is_refused(meta, refused, lost):
+    _, answers = meta
+    rest = [(200, named(post_reactions_by_type_total={"like": 3})), (200, named(post_activity_by_action_type={"comment": 1})),
+            (200, {"shares": {"count": 2}})]
+    rest[refused] = error(10)
+    answers += [(200, named(post_media_view=500)), *rest]
+    got = read(P.FACEBOOK)
+    expected = {"views": 500, "likes": 3, "comments": 1, "shares": 2} | {lost: None}
+    assert {k: got[k] for k in expected} == expected
+
+
+@pytest.mark.parametrize("answer", [{"data": []}, named(post_activity_by_action_type={"remark": 4}),
+                                    named(post_activity_by_action_type={"comment": "4"}), named(post_activity_by_action_type=4)])
+def test_an_unknown_answer_is_not_available_never_zero(meta, answer):
+    _, answers = meta
+    answers += [(200, named(post_media_view=5)), (200, {"data": []}), (200, answer), (200, {})]
+    got = read(P.FACEBOOK)
+    assert (got["views"], got["likes"], got["comments"]) == (5, None, None)
 
 
 def test_a_facebook_video_is_read_as_the_pages_post(meta):
     calls, answers = meta
-    answers += [(200, named(post_media_view=1)), (200, {}), (200, {})]
+    answers += [(200, named(post_media_view=1)), (200, {}), (200, {}), (200, {})]
     read(P.FACEBOOK, post_id="777")
     assert calls[0].url.path.endswith("/123_777/insights")
 
