@@ -180,12 +180,12 @@ def test_assignee_validation_and_reassign(api):
     post_id = draft(api, t.writer, t.brand_id)
     assert submit(api, t.writer, post_id, assign_to_user_id=other.user_id).status_code == 400
     assert submit(api, t.writer, post_id, assign_to_user_id=t.writer.user_id).status_code == 400  # a member
-    assert submit(api, t.writer, post_id, assign_to_contact_id=str(uuid.uuid4())).status_code == 400
+    assert submit(api, t.priya, post_id, assign_to_contact_id=str(uuid.uuid4())).status_code == 400
     # Another brand's contact is not available here.
     brand2 = api.post(f"{API}/workspaces/{t.ws}/brands", json={"name": "Other"}, headers=t.owner.headers).json()
     c2 = api.post(f"{API}/brands/{brand2['id']}/contacts", json={"name": "X", "email": "x@example.com"},
                   headers=t.owner.headers).json()["id"]
-    assert submit(api, t.writer, post_id, assign_to_contact_id=c2).status_code == 400
+    assert submit(api, t.priya, post_id, assign_to_contact_id=c2).status_code == 400
 
     assert submit(api, t.writer, post_id, assign_to_user_id=t.priya.user_id).status_code == 200
     r = api.patch(f"{API}/posts/{post_id}/assignee", json={"assign_to_user_id": t.amit.user_id},
@@ -220,7 +220,7 @@ def test_client_approves_then_post_publishes(api):
     acct = make_account(api, t.owner, "facebook")
     cid = contact(api, t)
     post_id = draft(api, t.writer, t.brand_id)
-    r = submit(api, t.writer, post_id, assign_to_contact_id=cid)
+    r = submit(api, t.priya, post_id, assign_to_contact_id=cid)
     assert r.status_code == 200, r.text
     link = r.json()["approval_link"]
     assert link["recipient_phone"] == "+919876543210" and link["expiry_minutes"] == 10080
@@ -264,7 +264,7 @@ def test_request_changes_needs_note_and_resubmit_suggests_same_client(api):
     t = team(api)
     cid = contact(api, t)
     post_id = draft(api, t.writer, t.brand_id)
-    token = token_of(submit(api, t.writer, post_id, assign_to_contact_id=cid).json()["approval_link"]["url"])
+    token = token_of(submit(api, t.priya, post_id, assign_to_contact_id=cid).json()["approval_link"]["url"])
     assert decide(api, token, "request_changes").status_code == 422
     r = decide(api, token, "request_changes", note="Use the new logo")
     assert r.status_code == 200 and r.json()["decision"] == "changes_requested"
@@ -274,10 +274,13 @@ def test_request_changes_needs_note_and_resubmit_suggests_same_client(api):
     assert any(n["type"] == "client_changes_requested" for n in notes(api, t.writer, t.ws))
 
     api.patch(f"{API}/posts/{post_id}", json={"caption": "Diwali offer, new logo"}, headers=t.writer.headers)
-    suggested = api.get(f"{API}/posts/{post_id}/approvers", headers=t.writer.headers).json()["suggested"]
+    asked = api.get(f"{API}/posts/{post_id}/approvers", headers=t.writer.headers).json()
+    assert asked["suggested"] is None and "Ramesh Patel (client) reviewed it last" in asked["suggestion_note"]
+    assert asked["can_share_with_clients"] is False
+    suggested = api.get(f"{API}/posts/{post_id}/approvers", headers=t.priya.headers).json()["suggested"]
     assert suggested == {"kind": "contact", "id": cid, "name": "Ramesh Patel"}
     # The old link belongs to the old version.
-    assert submit(api, t.writer, post_id, assign_to_contact_id=cid).status_code == 200
+    assert submit(api, t.priya, post_id, assign_to_contact_id=cid).status_code == 200
     assert view(api, token).json()["state"] == "already_decided"
 
 
@@ -285,7 +288,7 @@ def test_first_decision_wins(api):
     t = team(api)
     cid = contact(api, t)
     post_id = draft(api, t.writer, t.brand_id)
-    first = token_of(submit(api, t.writer, post_id, assign_to_contact_id=cid).json()["approval_link"]["url"])
+    first = token_of(submit(api, t.priya, post_id, assign_to_contact_id=cid).json()["approval_link"]["url"])
     r = api.post(f"{API}/posts/{post_id}/approval-links",
                  json={"recipient_name": "Neha Kapoor", "recipient_contact": "neha@example.com"},
                  headers=t.owner.headers)
@@ -301,14 +304,14 @@ def test_first_decision_wins(api):
 
     # A manager deciding first does the same to open links.
     post2 = draft(api, t.writer, t.brand_id, caption="Second post")
-    tok = token_of(submit(api, t.writer, post2, assign_to_contact_id=cid).json()["approval_link"]["url"])
+    tok = token_of(submit(api, t.priya, post2, assign_to_contact_id=cid).json()["approval_link"]["url"])
     assert api.post(f"{API}/posts/{post2}/approve", headers=t.amit.headers).status_code == 200
     assert decide(api, tok).json()["code"] == "already_reviewed"
     amit_row = next(h for h in history(api, t.writer, post2) if h["action"] == "approved")
     assert amit_row["assigned_name"] == "Ramesh Patel" and amit_row["acted_by_assignee"] is False
 
 
-def test_member_can_only_share_with_saved_contacts(api):
+def test_only_owners_and_managers_get_a_client_link(api):
     t = team(api)
     cid = contact(api, t)
     post_id = draft(api, t.writer, t.brand_id)
@@ -316,11 +319,49 @@ def test_member_can_only_share_with_saved_contacts(api):
     url = f"{API}/posts/{post_id}/approval-links"
     assert api.post(url, json={"recipient_name": "My friend", "recipient_contact": "+919811111111"},
                     headers=t.writer.headers).status_code == 403
-    assert api.post(url, json={"contact_id": cid}, headers=t.writer.headers).status_code == 201
+    refused = api.post(url, json={"contact_id": cid}, headers=t.writer.headers)
+    assert refused.status_code == 403 and "Send it to a manager" in refused.json()["detail"]
+    r = api.patch(f"{API}/posts/{post_id}/assignee", json={"assign_to_contact_id": cid}, headers=t.writer.headers)
+    assert r.status_code == 403
+    # Refused as a whole: the draft stays a draft.
+    mine = draft(api, t.writer, t.brand_id)
+    assert submit(api, t.writer, mine, assign_to_contact_id=cid).status_code == 403
+    assert status_of(api, t.writer, mine) == "draft"
+
+    # The manager shares it; the author sees that, never the link, and can't make a fresh one.
+    made = api.post(url, json={"contact_id": cid}, headers=t.priya.headers)
+    assert made.status_code == 201 and view(api, token_of(made.json()["url"])).status_code == 200
+    [row] = api.get(url, headers=t.writer.headers).json()
+    assert row["recipient_name"] == "Ramesh Patel" and "url" not in row
+    link = f"{API}/approval-links/{made.json()['id']}"
+    assert api.delete(link, headers=t.writer.headers).status_code == 403
+    assert api.delete(link, headers=t.priya.headers).status_code == 200
+    assert api.post(f"{link}/resend", headers=t.writer.headers).status_code == 403
+    assert api.post(f"{link}/resend", headers=t.priya.headers).status_code == 201
     # Drafts can't be shared.
     other = draft(api, t.writer, t.brand_id)
     assert api.post(f"{API}/posts/{other}/approval-links", json={"contact_id": cid},
-                    headers=t.writer.headers).status_code == 400
+                    headers=t.priya.headers).status_code == 400
+
+
+def test_links_of_someone_who_is_not_a_manager_stop(api):
+    t = team(api)
+    cid = contact(api, t)
+
+    def shared():
+        post_id = draft(api, t.writer, t.brand_id)
+        return post_id, token_of(submit(api, t.priya, post_id, assign_to_contact_id=cid).json()["approval_link"]["url"])
+    (_, answered), (waiting_post, waiting) = shared(), shared()
+    assert decide(api, answered).status_code == 200
+
+    r = api.patch(f"{API}/workspaces/{t.ws}/members/{t.priya.user_id}", json={"role": "member"}, headers=t.owner.headers)
+    assert r.status_code == 200 and "1 client link they sent stopped working" in r.json()["message"]
+    assert view(api, waiting).status_code == decide(api, waiting).status_code == 404
+    assert view(api, answered).json()["receipt"]["decision"] == "approved"      # the client keeps their receipt
+    [row] = api.get(f"{API}/posts/{waiting_post}/approval-links", headers=t.owner.headers).json()
+    assert row["status"] == "revoked" and row["can_resend"]
+    fresh = api.post(f"{API}/approval-links/{row['id']}/resend", headers=t.owner.headers)
+    assert fresh.status_code == 201 and view(api, token_of(fresh.json()["url"])).status_code == 200
 
 
 # ── Lifetimes (D5) ─────────────────────────────────────────────────────
@@ -332,14 +373,12 @@ def test_expiry_levels_strict_deadline_and_resend(api, db_exec):
     assert api.patch(ws_url, json={"approval_link_default_minutes": 1}, headers=t.owner.headers).status_code == 400
 
     opts = api.get(f"{API}/workspaces/{t.ws}/approval-link-options", headers=t.writer.headers).json()
-    assert opts["default_minutes"] == 1440 and opts["max_for_you"] == 1440 and opts["presets"] == [15, 60, 1440]
-    assert api.get(f"{API}/workspaces/{t.ws}/approval-link-options",
-                   headers=t.owner.headers).json()["max_for_you"] == 43200
+    assert opts["default_minutes"] == 1440 and opts["max_for_you"] == 43200
 
     post_id = draft(api, t.writer, t.brand_id)
-    assert submit(api, t.writer, post_id, assign_to_contact_id=cid, expires_in_minutes=4320).status_code == 403
-    assert submit(api, t.writer, post_id, assign_to_contact_id=cid, expires_in_minutes=5).status_code == 400
-    r = submit(api, t.writer, post_id, assign_to_contact_id=cid, expires_in_minutes=15)
+    assert submit(api, t.writer, post_id, assign_to_contact_id=cid, expires_in_minutes=15).status_code == 403
+    assert submit(api, t.priya, post_id, assign_to_contact_id=cid, expires_in_minutes=5).status_code == 400
+    r = submit(api, t.priya, post_id, assign_to_contact_id=cid, expires_in_minutes=15)
     assert r.status_code == 200 and r.json()["approval_link"]["expiry_minutes"] == 15
     link = r.json()["approval_link"]
     token = token_of(link["url"])
@@ -356,12 +395,12 @@ def test_expiry_levels_strict_deadline_and_resend(api, db_exec):
 
     notify_expired_links.apply().get()
     notify_expired_links.apply().get()
-    expired = [n for n in notes(api, t.writer, t.ws) if n["type"] == "link_expired" and n["post_id"] == post_id]
+    expired = [n for n in notes(api, t.priya, t.ws) if n["type"] == "link_expired" and n["post_id"] == post_id]
     assert len(expired) == 1
 
     listed = api.get(f"{API}/posts/{post_id}/approval-links", headers=t.writer.headers).json()[0]
     assert listed["status"] == "expired" and listed["can_resend"]
-    again = api.post(f"{API}/approval-links/{link['id']}/resend", headers=t.writer.headers)
+    again = api.post(f"{API}/approval-links/{link['id']}/resend", headers=t.priya.headers)
     assert again.status_code == 201 and again.json()["expiry_minutes"] == 15
     assert decide(api, token_of(again.json()["url"])).status_code == 200
     assert decide(api, token).status_code == 404   # the old link stays dead
@@ -388,7 +427,7 @@ def test_links_stop_working(api, db_exec):
 
     def shared():
         pid = draft(api, t.writer, t.brand_id)
-        return pid, token_of(submit(api, t.writer, pid, assign_to_contact_id=cid).json()["approval_link"]["url"])
+        return pid, token_of(submit(api, t.priya, pid, assign_to_contact_id=cid).json()["approval_link"]["url"])
 
     # Withdrawn to edit → "changed", not "already reviewed".
     pid, tok = shared()
@@ -398,7 +437,7 @@ def test_links_stop_working(api, db_exec):
     # Revoked → the same 404 as a made-up token.
     pid, tok = shared()
     link_id = api.get(f"{API}/posts/{pid}/approval-links", headers=t.writer.headers).json()[0]["id"]
-    assert api.delete(f"{API}/approval-links/{link_id}", headers=t.writer.headers).status_code == 200
+    assert api.delete(f"{API}/approval-links/{link_id}", headers=t.priya.headers).status_code == 200
     assert view(api, tok).status_code == 404
     assert view(api, "x" * 43).json() == view(api, tok).json()
 
@@ -417,7 +456,7 @@ def test_links_stop_working(api, db_exec):
     t2 = team(api)
     c2 = contact(api, t2)
     p2 = draft(api, t2.writer, t2.brand_id)
-    tok2 = token_of(submit(api, t2.writer, p2, assign_to_contact_id=c2).json()["approval_link"]["url"])
+    tok2 = token_of(submit(api, t2.priya, p2, assign_to_contact_id=c2).json()["approval_link"]["url"])
     assert api.delete(f"{API}/posts/{p2}", headers=t2.owner.headers).status_code == 200
     assert view(api, tok2).status_code == 404
 
@@ -427,7 +466,7 @@ def test_removed_contact_releases_posts_and_revokes_links(api):
     t = team(api)
     cid = contact(api, t)
     post_id = draft(api, t.writer, t.brand_id)
-    token = token_of(submit(api, t.writer, post_id, assign_to_contact_id=cid).json()["approval_link"]["url"])
+    token = token_of(submit(api, t.priya, post_id, assign_to_contact_id=cid).json()["approval_link"]["url"])
 
     r = api.delete(f"{API}/brands/{t.brand_id}/contacts/{cid}", params={"forget": "true"}, headers=t.owner.headers)
     assert r.status_code == 200, r.text
@@ -470,7 +509,7 @@ def test_tenancy_and_notification_privacy(api):
     t = team(api)
     cid = contact(api, t)
     post_id = draft(api, t.writer, t.brand_id)
-    link_id = submit(api, t.writer, post_id, assign_to_contact_id=cid).json()["approval_link"]["id"]
+    link_id = submit(api, t.priya, post_id, assign_to_contact_id=cid).json()["approval_link"]["id"]
     outsider = register(api, "Outsider")
     assert api.get(f"{API}/posts/{post_id}/approval-links", headers=outsider.headers).status_code == 404
     assert api.delete(f"{API}/approval-links/{link_id}", headers=outsider.headers).status_code == 404
@@ -508,7 +547,7 @@ def test_admin_sees_counts_not_client_details(api, db_exec):
     db_exec("UPDATE users SET platform_role = 'super_admin' WHERE id = :id", id=admin.user_id)
     cid = contact(api, t)
     post_id = draft(api, t.writer, t.brand_id)
-    token = token_of(submit(api, t.writer, post_id, assign_to_contact_id=cid).json()["approval_link"]["url"])
+    token = token_of(submit(api, t.priya, post_id, assign_to_contact_id=cid).json()["approval_link"]["url"])
     view(api, token)
     assert decide(api, token).status_code == 200
 

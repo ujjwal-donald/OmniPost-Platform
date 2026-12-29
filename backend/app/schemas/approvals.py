@@ -85,6 +85,7 @@ class ApproversResponse(BaseModel):
     # Set when the previous reviewer can no longer be picked (D11).
     suggestion_note: Optional[str] = None
     can_add_contacts: bool
+    can_share_with_clients: bool   # owners and managers; others send it to a manager
     client_links_enabled: bool
 
 

@@ -210,11 +210,10 @@ def test_client_replies_do_not_go_to_someone_who_left(api, db_exec):
     cid = contact(api, t, email="neha@client.example")
     assert api.patch(f"{API}/workspaces/{t.ws}", json={"email_client_reminders": True}, headers=t.owner.headers).status_code == 200
     post = draft(api, t.writer, t.brand_id)
-    assert submit(api, t.writer, post, assign_to_contact_id=cid).status_code == 200
-    assert remove(api, t.owner, t.ws, t.writer).status_code == 200
+    assert submit(api, t.priya, post, assign_to_contact_id=cid).status_code == 200
+    assert remove(api, t.owner, t.ws, t.priya).status_code == 200
     _set_round(db_exec, post, due_in_hours=4)
     _run_reminders()
     _send()
-    [mail] = _to("neha@client.example")
-    assert mail.kind == "client_reminder" and mail.reply_to is None
-    assert _to(t.writer.email) == []
+    assert _to("neha@client.example") == []      # their link stopped with the sender: nothing to remind them of
+    assert _to(t.priya.email) == []

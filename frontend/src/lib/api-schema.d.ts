@@ -995,7 +995,7 @@ export interface paths {
         };
         /**
          * Link Options
-         * @description The lifetimes this caller may pick in the Share dialog (D5).
+         * @description The lifetimes the Share dialog offers (D5).
          */
         get: operations["link_options_api_v1_workspaces__workspace_id__approval_link_options_get"];
         put?: never;
@@ -3488,6 +3488,8 @@ export interface components {
             suggestion_note?: string | null;
             /** Can Add Contacts */
             can_add_contacts: boolean;
+            /** Can Share With Clients */
+            can_share_with_clients: boolean;
             /** Client Links Enabled */
             client_links_enabled: boolean;
         };

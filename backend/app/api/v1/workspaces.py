@@ -384,8 +384,10 @@ async def change_member_role(workspace_id: UUID, member_user_id: UUID, req: Memb
     if member.role == req.role:
         return MessageResponse(message=f"{person.full_name} is already {label}.")
     before, member.role = member.role, req.role
-    released = 0
+    released = links = 0
     if req.role == WorkspaceRole.MEMBER:
+        # Client links are for owners and managers: the ones they still hold end here.
+        links = await _open_links(db, workspace_id, member_user_id)
         released = await reviewers.release_manager_assignments(
             db, workspace_id=workspace_id, user_id=member_user_id, reason="no longer a manager in this workspace")
     record_audit_event(
@@ -395,7 +397,7 @@ async def change_member_role(workspace_id: UUID, member_user_id: UUID, req: Memb
         ip_address=client_ip(request),
     )
     await db.commit()
-    return MessageResponse(message=f"{person.full_name} is now {label}." + _moved(released))
+    return MessageResponse(message=f"{person.full_name} is now {label}." + _moved(released) + _links_ended(links))
 
 
 @router.delete("/{workspace_id}/members/{member_user_id}", response_model=MessageResponse)
@@ -409,9 +411,7 @@ async def remove_member(workspace_id: UUID, member_user_id: UUID, request: Reque
     await accounts.void_invitations(db, workspace_id=workspace_id, user_id=member_user_id)
     released = await reviewers.release_manager_assignments(
         db, workspace_id=workspace_id, user_id=member_user_id, reason="no longer in this workspace")
-    links = await db.scalar(select(func.count(ApprovalLink.id)).where(
-        ApprovalLink.workspace_id == workspace_id, ApprovalLink.created_by == member_user_id,
-        ApprovalLink.decided_at.is_(None), ApprovalLink.revoked_at.is_(None), ApprovalLink.expires_at > func.now()))
+    links = await _open_links(db, workspace_id, member_user_id)
     await db.execute(delete(WorkspaceMember).where(WorkspaceMember.id == member.id))
     record_audit_event(
         db, action=AuditAction.DELETE, entity_type="WorkspaceMember", entity_id=member_user_id,
@@ -421,6 +421,13 @@ async def remove_member(workspace_id: UUID, member_user_id: UUID, request: Reque
     )
     await db.commit()
     return MessageResponse(message=f"{person.full_name} was removed from the team." + _moved(released) + _links_ended(links))
+
+
+async def _open_links(db: AsyncSession, workspace_id: UUID, user_id: UUID) -> int:
+    """Client links this person sent that still wait for an answer."""
+    return await db.scalar(select(func.count(ApprovalLink.id)).where(
+        ApprovalLink.workspace_id == workspace_id, ApprovalLink.created_by == user_id,
+        ApprovalLink.decided_at.is_(None), ApprovalLink.revoked_at.is_(None), ApprovalLink.expires_at > func.now()))
 
 
 def _links_ended(count: int) -> str:

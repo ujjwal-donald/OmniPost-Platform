@@ -34,7 +34,7 @@ from app.schemas.schemas import MessageResponse
 from app.services import approval_deadlines as deadlines
 from app.services import approvals as reviewers
 from app.services.approval_links import (
-    allowed_maximum, allowed_presets, create_link, expiry_bounds, link_status, utcnow,
+    allowed_presets, create_link, expiry_bounds, link_status, manager_ids, utcnow,
     workspace_default,
 )
 from app.services.audit import record_audit_event
@@ -52,8 +52,8 @@ def contact_schema(c: BrandContact) -> BrandContactResponse:
     )
 
 
-def link_schema(link: ApprovalLink, post: Post, now: datetime) -> ApprovalLinkResponse:
-    state = link_status(link, post, now)
+def link_schema(link: ApprovalLink, post: Post, managers: set[UUID], now: datetime) -> ApprovalLinkResponse:
+    state = link_status(link, post, managers, now)
     return ApprovalLinkResponse(
         id=link.id, post_id=link.post_id, contact_id=link.contact_id, recipient_name=link.recipient_name,
         status=state, version_at_share=link.version_at_share, expiry_minutes=link.expiry_minutes,
@@ -106,13 +106,17 @@ async def list_approvers(post_id: UUID, db: AsyncSession = Depends(get_db),
     links_on = (await get_feature(db, workspace.id, "client_approval_links")).enabled
     contacts = await reviewers.contact_candidates(db, brand) if links_on else []
 
+    can_share = links_on and member.role in APPROVER_ROLES
     suggested, note = None, None
     previous = await reviewers.previous_assignee(db, post)
     if previous.is_set:
         if previous.user_id and any(u.id == previous.user_id for u, _r in managers):
             suggested = SuggestedReviewer(kind="manager", id=previous.user_id, name=previous.name or "")
         elif previous.contact_id and any(c.id == previous.contact_id for c in contacts):
-            suggested = SuggestedReviewer(kind="contact", id=previous.contact_id, name=previous.name or "")
+            if can_share:
+                suggested = SuggestedReviewer(kind="contact", id=previous.contact_id, name=previous.name or "")
+            else:
+                note = f"{previous.name or 'The client'} (client) reviewed it last. A manager can share it with them again."
         else:
             note = f"{previous.name or 'The previous reviewer'} can no longer approve posts here."
     return ApproversResponse(
@@ -120,7 +124,7 @@ async def list_approvers(post_id: UUID, db: AsyncSession = Depends(get_db),
         contacts=[ContactOption(contact_id=c.id, name=c.name, role_label=c.role_label, phone=c.phone,
                                 email=c.email) for c in contacts],
         suggested=suggested, suggestion_note=note,
-        can_add_contacts=member.role in APPROVER_ROLES and links_on,
+        can_add_contacts=can_share, can_share_with_clients=can_share,
         client_links_enabled=links_on,
     )
 
@@ -331,14 +335,13 @@ async def deadline_options(workspace_id: UUID, brand_id: Optional[UUID] = Query(
 @router.get("/workspaces/{workspace_id}/approval-link-options", response_model=LinkOptionsResponse)
 async def link_options(workspace_id: UUID, db: AsyncSession = Depends(get_db),
                        user: User = Depends(get_current_user)):
-    """The lifetimes this caller may pick in the Share dialog (D5)."""
-    member = await get_workspace_member(workspace_id, db, user)
+    """The lifetimes the Share dialog offers (D5)."""
+    await get_workspace_member(workspace_id, db, user)
     workspace = await db.get(Workspace, workspace_id)
     bounds = await expiry_bounds(db)
-    cap = allowed_maximum(bounds, workspace, member.role)
     return LinkOptionsResponse(
-        presets=allowed_presets(bounds, cap), default_minutes=workspace_default(bounds, workspace),
-        min_minutes=bounds.minimum, max_minutes=bounds.maximum, max_for_you=cap,
+        presets=allowed_presets(bounds), default_minutes=workspace_default(bounds, workspace),
+        min_minutes=bounds.minimum, max_minutes=bounds.maximum, max_for_you=bounds.maximum,
         workspace_default_minutes=workspace.approval_link_default_minutes,
     )
 
@@ -372,7 +375,8 @@ async def list_links(post_id: UUID, db: AsyncSession = Depends(get_db),
     links = (await db.scalars(select(ApprovalLink).where(ApprovalLink.post_id == post.id)
                               .order_by(ApprovalLink.created_at.desc()))).all()
     now = utcnow()
-    return [link_schema(link, post, now) for link in links]
+    managers = await manager_ids(db, links[0].workspace_id) if links else set()
+    return [link_schema(link, post, managers, now) for link in links]
 
 
 async def _link_for_manage(link_id: UUID, db: AsyncSession, user: User):
@@ -408,7 +412,7 @@ async def resend_link(link_id: UUID, request: Request, db: AsyncSession = Depend
     """A fresh link to the same recipient, same lifetime, for an expired or
     revoked one — only while the post is still pending with the same content."""
     link, post, member, brand, workspace = await _link_for_manage(link_id, db, user)
-    state = link_status(link, post)
+    state = link_status(link, post, await manager_ids(db, workspace.id))
     if state not in ("expired", "revoked"):
         reasons = {"out_of_date": "This post changed or was reviewed since. Share it again instead.",
                    "approved": "The client already responded.", "changes_requested": "The client already responded."}
@@ -418,8 +422,6 @@ async def resend_link(link_id: UUID, request: Request, db: AsyncSession = Depend
         contact = next((c for c in await reviewers.contact_candidates(db, brand) if c.id == link.contact_id), None)
         if contact is None:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "That client contact was removed.")
-    elif link.created_by != user.id and member.role not in APPROVER_ROLES:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Members can only resend to saved client contacts.")
     if link.revoked_at is None:
         link.revoked_at, link.revoke_reason = utcnow(), "resent"
     created = await create_link(

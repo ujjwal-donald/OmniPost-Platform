@@ -162,8 +162,7 @@ export function SettingsPage() {
                 Client links expire after
               </Label>
               <span className="text-[13px] text-muted-foreground">
-                The default when you share a post with a client. Members can choose a shorter time, never a longer one. Owners and managers
-                can change it.
+                The default when an owner or manager shares a post with a client. They can choose another time for each link.
               </span>
             </div>
             <Select

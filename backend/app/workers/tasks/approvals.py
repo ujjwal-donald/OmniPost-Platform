@@ -215,7 +215,11 @@ def _managers(db, workspace: Workspace, cache: dict) -> list:
 def _open_links(db, post: Post) -> list:
     """The post's undecided, unrevoked links for its current content, newest first."""
     return list(db.scalars(
-        select(ApprovalLink).where(ApprovalLink.post_id == post.id, ApprovalLink.decided_at.is_(None),
+        select(ApprovalLink)
+        # A link works only while its sender is an owner or manager.
+        .join(WorkspaceMember, (WorkspaceMember.workspace_id == ApprovalLink.workspace_id)
+              & (WorkspaceMember.user_id == ApprovalLink.created_by) & WorkspaceMember.role.in_(APPROVER_ROLES))
+        .where(ApprovalLink.post_id == post.id, ApprovalLink.decided_at.is_(None),
                                    ApprovalLink.revoked_at.is_(None),
                                    ApprovalLink.content_hash_at_share == post.content_hash)
         .order_by(ApprovalLink.created_at.desc())

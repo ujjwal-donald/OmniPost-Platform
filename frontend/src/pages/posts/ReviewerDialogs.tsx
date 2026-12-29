@@ -39,11 +39,18 @@ import {
   type ReviewerPick,
   type SubmitResult,
 } from "@/lib/approvals";
+import { useAuth } from "@/lib/auth";
 import { TONE_CLASS, TONE_DOT, ROLE_LABEL } from "@/lib/format";
 import { keys, useFeatureOff, useMyRole } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 
 const errorText = (e: unknown) => (e instanceof ApiError ? e.message : "Something went wrong.");
+
+/** Client links are made by owners and managers only (the API refuses everyone else). */
+function useIsManager(): boolean {
+  const role = useMyRole();
+  return role === "owner" || role === "admin";
+}
 
 function useRefreshPost(postId: string) {
   const qc = useQueryClient();
@@ -241,12 +248,16 @@ function ReviewerPicker({ postId, pick, onPick }: { postId: string; pick: Review
       {data.client_links_enabled && (
         <div className="flex flex-col gap-2">
           <h3 className="m-0 text-xs font-medium text-muted-foreground">Clients for this brand</h3>
-          {data.contacts.length === 0 && (
+          {!data.can_share_with_clients ? (
             <p className="m-0 text-xs text-muted-foreground">
-              No client contacts saved yet.{data.can_add_contacts ? " Add them on the Brands page." : " Ask an owner or manager to add them on the Brands page."}
+              Only owners and managers can send a post to a client. Send it to a manager, and ask them to share it with the client.
             </p>
+          ) : (
+            data.contacts.length === 0 && (
+              <p className="m-0 text-xs text-muted-foreground">No client contacts saved yet. Add them on the Brands page.</p>
+            )
           )}
-          {data.contacts.map((c) => (
+          {(data.can_share_with_clients ? data.contacts : []).map((c) => (
             <Option
               key={c.contact_id}
               icon={Send}
@@ -437,8 +448,6 @@ export function ShareWithClientDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const refresh = useRefreshPost(post.id);
-  const role = useMyRole();
-  const isManager = role === "owner" || role === "admin";
   const approvers = useApprovers(post.id, open);
   const [contactId, setContactId] = useState<string>("");
   const [name, setName] = useState("");
@@ -509,10 +518,9 @@ export function ShareWithClientDialog({
                       {c.role_label ? ` · ${c.role_label}` : ""}
                     </SelectItem>
                   ))}
-                  {isManager && <SelectItem value="__typed">Someone else…</SelectItem>}
+                  <SelectItem value="__typed">Someone else…</SelectItem>
                 </SelectContent>
               </Select>
-              {!isManager && <p className="m-0 text-xs text-muted-foreground">Members can share with the brand’s saved contacts only.</p>}
             </div>
             {typed && (
               <div className="grid gap-3 sm:grid-cols-2">
@@ -573,6 +581,7 @@ function SendReminderDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const qc = useQueryClient();
+  const isManager = useIsManager();
   const approvers = useApprovers(post.id, open);
   const contact = approvers.data?.contacts.find((c) => c.contact_id === post.assigned_contact_id);
   const name = post.assigned_name ?? contact?.name ?? "there";
@@ -615,7 +624,14 @@ function SendReminderDialog({
         </DialogHeader>
         {!live ? (
           <p className="m-0 rounded-lg border border-warning-border bg-warning-soft px-3 py-2 text-sm text-warning">
-            {name} has no working link right now. Use <span className="font-medium">Resend</span> under Client links to send a fresh one.
+            {name} has no working link right now.{" "}
+            {isManager ? (
+              <>
+                Use <span className="font-medium">Resend</span> under Client links to send a fresh one.
+              </>
+            ) : (
+              "Ask an owner or manager to send a fresh one."
+            )}
           </p>
         ) : (
           <>
@@ -665,6 +681,9 @@ function LinkRow({ row, brandName, onResent }: { row: ApprovalLinkRow; brandName
   const refresh = useRefreshPost(row.post_id);
   // Switching client links off also stops the links already sent: no new ones.
   const linksOff = useFeatureOff("client_approval_links");
+  const isManager = useIsManager();
+  const { user } = useAuth();
+  const canRevoke = isManager || row.created_by === user?.id;
   const revoke = useMutation({
     mutationFn: () => api(`/approval-links/${row.id}`, { method: "DELETE" }),
     onSuccess: () => {
@@ -692,12 +711,12 @@ function LinkRow({ row, brandName, onResent }: { row: ApprovalLinkRow; brandName
           expires {timeLeft(row.expires_at)}
         </span>
       )}
-      {live && (
+      {live && canRevoke && (
         <Button size="sm" variant="ghost" onClick={() => revoke.mutate()} disabled={revoke.isPending} aria-label={`Revoke ${row.recipient_name}'s link`}>
           <X aria-hidden="true" /> Revoke
         </Button>
       )}
-      {row.can_resend && !linksOff && (
+      {row.can_resend && isManager && !linksOff && (
         <Button size="sm" variant="outline" onClick={() => resend.mutate()} disabled={resend.isPending}>
           <RotateCw aria-hidden="true" /> Resend
         </Button>
@@ -717,6 +736,7 @@ export function ReviewPanel({ post, brandName, canManage }: { post: Post; brandN
   const [remindOpen, setRemindOpen] = useState(false);
   const [resent, setResent] = useState<NewLink | null>(null);
   const linksOff = useFeatureOff("client_approval_links");
+  const isManager = useIsManager();
 
   // A client may answer while this screen is open: refresh the post with the links.
   const decided = links.data?.some((l) => l.status === "approved" || l.status === "changes_requested");
@@ -764,7 +784,7 @@ export function ReviewPanel({ post, brandName, canManage }: { post: Post; brandN
             <Button size="sm" variant="outline" onClick={() => setReassignOpen(true)}>
               Change reviewer
             </Button>
-            {!linksOff && (
+            {!linksOff && isManager && (
               <Button size="sm" variant="outline" onClick={() => setShareOpen(true)}>
                 <Link2 aria-hidden="true" /> Share with client
               </Button>

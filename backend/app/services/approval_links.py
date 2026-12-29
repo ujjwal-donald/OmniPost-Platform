@@ -7,8 +7,9 @@ Security model (docs/client_approval_link_plan.md §4.4, §8):
 - A link is bound to the content hash and version it was shared for, and
   works only while that post is still pending with exactly that content.
 - Lifetime has three levels (D5): the platform range (super admin), the
-  workspace default (owner/admin), and the sender's choice. Members may only
-  shorten the workspace default.
+  workspace default (owner/admin), and the sender's choice.
+- Only owners and managers get a link. Whoever holds it can answer as the
+  client, so a team member could approve their own post with one.
 """
 import hashlib
 import secrets
@@ -74,30 +75,18 @@ def workspace_default(bounds: ExpiryBounds, workspace: Workspace) -> int:
     return max(bounds.minimum, min(value, bounds.maximum))
 
 
-def allowed_maximum(bounds: ExpiryBounds, workspace: Workspace, role) -> int:
-    """Owners/admins: the platform max. Members: the workspace default."""
-    return bounds.maximum if role in APPROVER_ROLES else workspace_default(bounds, workspace)
+def allowed_presets(bounds: ExpiryBounds) -> list[int]:
+    presets = [m for m in PRESET_MINUTES if bounds.minimum <= m <= bounds.maximum]
+    return presets or [bounds.maximum]
 
 
-def allowed_presets(bounds: ExpiryBounds, cap: int) -> list[int]:
-    presets = [m for m in PRESET_MINUTES if bounds.minimum <= m <= cap]
-    return presets or [cap]
-
-
-def choose_minutes(bounds: ExpiryBounds, workspace: Workspace, role, requested: int | None) -> int:
+def choose_minutes(bounds: ExpiryBounds, workspace: Workspace, requested: int | None) -> int:
     if requested is None:
         return workspace_default(bounds, workspace)
     if requested < bounds.minimum or requested > bounds.maximum:
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST,
             f"A link must last between {describe_minutes(bounds.minimum)} and {describe_minutes(bounds.maximum)}.",
-        )
-    cap = allowed_maximum(bounds, workspace, role)
-    if requested > cap:
-        raise HTTPException(
-            status.HTTP_403_FORBIDDEN,
-            f"Members can share links for up to {describe_minutes(cap)} (the workspace default). "
-            "Ask an owner or admin for a longer link.",
         )
     return requested
 
@@ -113,12 +102,18 @@ def describe_minutes(minutes: int) -> str:
 
 
 # ── State ──────────────────────────────────────────────────────────────
-def link_status(link: ApprovalLink, post: Post, now: datetime | None = None) -> str:
+async def manager_ids(db, workspace_id: UUID) -> set[UUID]:
+    """Whose links work: today's owners and managers (resolve_public_link)."""
+    return set(await db.scalars(select(WorkspaceMember.user_id).where(
+        WorkspaceMember.workspace_id == workspace_id, WorkspaceMember.role.in_(APPROVER_ROLES))))
+
+
+def link_status(link: ApprovalLink, post: Post, managers: set[UUID], now: datetime | None = None) -> str:
     """What the agency's link list shows."""
     now = now or utcnow()
     if link.decision is not None:
         return link.decision.value                 # approved | changes_requested
-    if link.revoked_at is not None:
+    if link.revoked_at is not None or link.created_by not in managers:
         return "revoked"
     if post.status != PostStatus.PENDING_APPROVAL or post.content_hash != link.content_hash_at_share:
         return "out_of_date"
@@ -150,7 +145,12 @@ async def create_link(
     contact: BrandContact | None, recipient_name: str | None, recipient_contact: str | None,
     expires_in_minutes: int | None, ip_address: str | None, resent_from: ApprovalLink | None = None,
 ) -> CreatedLink:
-    """Create one link for a pending post. Caller commits."""
+    """Create one link for a pending post. Caller commits. The one place links
+    are made (submit, change reviewer, share, resend), so the role is checked here."""
+    if member.role not in APPROVER_ROLES:
+        raise HTTPException(status.HTTP_403_FORBIDDEN,
+                            "Only owners and managers can send a post to a client. "
+                            "Send it to a manager, who can share it.")
     await require_feature(db, workspace.id, "client_approval_links")
     if post.status != PostStatus.PENDING_APPROVAL:
         raise HTTPException(status.HTTP_400_BAD_REQUEST,
@@ -158,10 +158,6 @@ async def create_link(
     if not brand.is_active:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "This brand is deactivated.")
     if contact is None:
-        # D4: a free-typed recipient could be anyone — owners/admins only.
-        if member.role not in APPROVER_ROLES:
-            raise HTTPException(status.HTTP_403_FORBIDDEN,
-                                "Members can only share with the brand's saved client contacts.")
         if not (recipient_name or "").strip():
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "Enter the client's name.")
         name, reach = recipient_name.strip()[:120], (recipient_contact or "").strip()[:255] or None
@@ -174,7 +170,7 @@ async def create_link(
 
     bounds = await expiry_bounds(db)
     minutes = resent_from.expiry_minutes if resent_from is not None else \
-        choose_minutes(bounds, workspace, member.role, expires_in_minutes)
+        choose_minutes(bounds, workspace, expires_in_minutes)
     if resent_from is not None:  # the range may have narrowed since
         minutes = max(bounds.minimum, min(minutes, bounds.maximum))
 
@@ -227,9 +223,13 @@ async def resolve_public_link(db, raw_token: str, *, lock: bool = False):
         raise LinkProblem("not_valid", 404, NOT_VALID)
     # Made by someone who has left the team since: a dismissed employee must not
     # be able to answer in the client's name with a link they kept.
-    if link.created_by is not None and await db.scalar(select(WorkspaceMember.id).where(
-            WorkspaceMember.workspace_id == link.workspace_id, WorkspaceMember.user_id == link.created_by)) is None:
-        raise LinkProblem("not_valid", 404, NOT_VALID)
+    # Nor may somebody who isn't a manager (any more). A client who has already
+    # answered keeps their receipt.
+    if link.created_by is not None:
+        role = await db.scalar(select(WorkspaceMember.role).where(
+            WorkspaceMember.workspace_id == link.workspace_id, WorkspaceMember.user_id == link.created_by))
+        if role is None or (role not in APPROVER_ROLES and link.decision is None):
+            raise LinkProblem("not_valid", 404, NOT_VALID)
     post_stmt = select(Post).options(selectinload(Post.media)).where(Post.id == link.post_id)
     if lock:
         post_stmt = post_stmt.with_for_update()

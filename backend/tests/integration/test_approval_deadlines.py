@@ -163,13 +163,13 @@ def test_client_reminders_go_to_the_sharer_and_overdue_release(api, db_exec):
                   headers=t.owner.headers)
     assert r.status_code == 200 and r.json()["approval_release_when_overdue"] is True
     post_id = draft(api, t.writer, t.brand_id)
-    submit(api, t.writer, post_id, assign_to_contact_id=cid)
+    submit(api, t.priya, post_id, assign_to_contact_id=cid)
 
     _set_round(db_exec, post_id, due_in_hours=4)
     _run_reminders()
-    sharer = next(n for n in notes(api, t.writer, t.ws) if n["type"] == "approval_due_soon")
+    sharer = next(n for n in notes(api, t.priya, t.ws) if n["type"] == "approval_due_soon")
     assert "Ramesh Patel" in sharer["message"] and "haven't opened" in sharer["message"]
-    assert "approval_due_soon" not in _types_for(api, t.priya, t.ws, post_id)
+    assert "approval_due_soon" not in _types_for(api, t.amit, t.ws, post_id)
 
     _set_round(db_exec, post_id, due_in_hours=-48)
     _run_reminders()
@@ -296,7 +296,7 @@ def test_client_approval_certificate_and_receipt(api):
     t = team(api)
     cid = contact(api, t)
     post_id = draft(api, t.writer, t.brand_id)
-    link = submit(api, t.writer, post_id, assign_to_contact_id=cid).json()["approval_link"]
+    link = submit(api, t.priya, post_id, assign_to_contact_id=cid).json()["approval_link"]
     token = token_of(link["url"])
     view(api, token)
     d = decide(api, token, "approve", name="Ramesh P.")
@@ -308,13 +308,13 @@ def test_client_approval_certificate_and_receipt(api):
     assert cert["id"] == receipt_id
     assert cert["approval"]["approver"]["kind"] == "client" and cert["approval"]["approver"]["name"] == "Ramesh P."
     facts = cert["approval"]["link"]
-    assert facts["recipient_name"] == "Ramesh Patel" and facts["sent_by"] == "Wanda Writer"
+    assert facts["recipient_name"] == "Ramesh Patel" and facts["sent_by"] == "Priya Shah"
     assert facts["first_viewed_at"] and facts["decided_at"]
     assert api.get(f"{API}/public/certificates/{receipt_id}").json()["approver_kind"] == "client"
 
     # Requesting changes produces no certificate.
     other = draft(api, t.writer, t.brand_id)
-    token2 = token_of(submit(api, t.writer, other, assign_to_contact_id=cid).json()["approval_link"]["url"])
+    token2 = token_of(submit(api, t.priya, other, assign_to_contact_id=cid).json()["approval_link"]["url"])
     d2 = decide(api, token2, "request_changes", note="Bigger logo please")
     assert d2.status_code == 200 and d2.json()["certificate_id"] is None
     assert api.get(f"{API}/posts/{other}/certificate", headers=t.writer.headers).status_code == 404

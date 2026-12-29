@@ -84,7 +84,7 @@ export function BrandContactsDialog({ brand, canEdit, onClose }: { brand: Brand;
         <DialogHeader>
           <DialogTitle>Client contacts · {brand.name}</DialogTitle>
           <DialogDescription>
-            People at the client who can approve posts with a link, without an account. Members can send links only to these contacts.
+            People at the client who can approve posts with a link, without an account. Only owners and managers can send them a link.
           </DialogDescription>
         </DialogHeader>
 

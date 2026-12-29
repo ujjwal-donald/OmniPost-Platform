@@ -91,16 +91,16 @@ def test_client_reminder_email_and_opt_out(api, db_exec):
     assert r.status_code == 200 and r.json()["email_client_reminders"] is True
 
     post_id = draft(api, t.writer, t.brand_id)
-    submit(api, t.writer, post_id, assign_to_contact_id=cid, due_tz="Asia/Kolkata")
+    submit(api, t.priya, post_id, assign_to_contact_id=cid, due_tz="Asia/Kolkata")
     _set_round(db_exec, post_id, due_in_hours=4)
     _run_reminders()
     _send()
     [to_client] = _to("ramesh@client.example")
-    assert to_client.kind == "client_reminder" and to_client.reply_to == t.writer.email
+    assert to_client.kind == "client_reminder" and to_client.reply_to == t.priya.email
     assert "Hi Ramesh" in to_client.text and "@" not in to_client.text   # no team addresses in the body
-    assert "IST" in to_client.text and "Wanda Writer sent you" in to_client.text
+    assert "IST" in to_client.text and "Priya Shah sent you" in to_client.text
     assert "/a#" not in to_client.text          # the approval link is never repeated
-    [to_sharer] = _to(t.writer.email)
+    [to_sharer] = _to(t.priya.email)
     assert to_sharer.kind == "approval_due_soon"
     rows = api.get(f"{API}/posts/{post_id}/reminders", headers=t.writer.headers).json()
     assert [(r["stage"], r["channel"]) for r in rows] == [("due_soon", "email")]
@@ -121,7 +121,7 @@ def test_client_reminder_email_and_opt_out(api, db_exec):
     _run_reminders()
     _send()
     assert _to("ramesh@client.example") == []
-    assert len(_to(t.writer.email)) == 1         # the sharer still hears about it
+    assert len(_to(t.priya.email)) == 1          # the sharer still hears about it
     rows = api.get(f"{API}/posts/{post_id}/reminders", headers=t.writer.headers).json()
     assert {(r["stage"], r["channel"]) for r in rows} == {("due_soon", "email"), ("overdue", "in_app")}
 
@@ -130,7 +130,7 @@ def test_client_is_not_emailed_without_the_switch_or_a_working_link(api, db_exec
     t = team(api)
     cid = contact(api, t, email="ramesh@client.example")
     first = draft(api, t.writer, t.brand_id)
-    submit(api, t.writer, first, assign_to_contact_id=cid)
+    submit(api, t.priya, first, assign_to_contact_id=cid)
     _set_round(db_exec, first, due_in_hours=4)
     _run_reminders()
     _send()
@@ -138,7 +138,7 @@ def test_client_is_not_emailed_without_the_switch_or_a_working_link(api, db_exec
 
     api.patch(f"{API}/workspaces/{t.ws}", json={"email_client_reminders": True}, headers=t.owner.headers)
     second = draft(api, t.writer, t.brand_id)
-    submit(api, t.writer, second, assign_to_contact_id=cid)
+    submit(api, t.priya, second, assign_to_contact_id=cid)
     db_exec("UPDATE approval_links SET expires_at = now() - interval '1 minute' WHERE post_id = :p", p=second)
     _set_round(db_exec, second, due_in_hours=4)
     _run_reminders()

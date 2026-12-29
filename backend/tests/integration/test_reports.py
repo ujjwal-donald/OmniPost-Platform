@@ -87,7 +87,7 @@ def test_approval_numbers(api, db_exec):
                  due=at("2026-03-05T09:00:00+00:00"))
     # A client approves a third, without a deadline, in six hours.
     third = draft(api, t.writer, t.brand_id)
-    link = submit(api, t.writer, third, assign_to_contact_id=contact(api, t)).json()["approval_link"]
+    link = submit(api, t.priya, third, assign_to_contact_id=contact(api, t)).json()["approval_link"]
     assert decide(api, token_of(link["url"])).status_code == 200
     set_decision(db_exec, third, sent=at("2026-03-06T06:00:00+00:00"), decided=at("2026-03-06T12:00:00+00:00"), due=None)
     # And one is sent back.

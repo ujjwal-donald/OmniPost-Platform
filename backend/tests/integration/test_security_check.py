@@ -115,7 +115,7 @@ def test_long_names_do_not_break_signing_up_or_approving(api):
     assert submit(api, t.writer, post, assign_to_user_id=t.priya.user_id).status_code == 200
     assert api.post(f"{API}/posts/{post}/approve", headers=t.priya.headers).status_code == 200
     second = draft(api, t.writer, t.brand_id)
-    link = submit(api, t.writer, second, assign_to_contact_id=contact(api, t)).json()["approval_link"]["url"]
+    link = submit(api, t.priya, second, assign_to_contact_id=contact(api, t)).json()["approval_link"]["url"]
     r = api.post(f"{API}/public/approval/decide", json={"token": token_of(link), "decision": "approve", "name": "C" * 120})
     assert r.status_code == 200, r.text
 
@@ -124,7 +124,7 @@ def test_long_names_do_not_break_signing_up_or_approving(api):
 def test_an_answered_link_never_shows_the_next_draft(api):
     t = team(api)
     post = draft(api, t.writer, t.brand_id, caption="First version")
-    token = token_of(submit(api, t.writer, post, assign_to_contact_id=contact(api, t)).json()["approval_link"]["url"])
+    token = token_of(submit(api, t.priya, post, assign_to_contact_id=contact(api, t)).json()["approval_link"]["url"])
     assert "First version" in view(api, token).text
     assert decide(api, token, "request_changes", note="Please change it").status_code == 200
     assert api.patch(f"{API}/posts/{post}", json={"caption": "Internal: not for the client"}, headers=t.writer.headers).status_code == 200

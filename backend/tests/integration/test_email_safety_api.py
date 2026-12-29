@@ -42,14 +42,14 @@ def test_a_client_cannot_be_mailed_a_link_through_names(api, db_exec):
     cid = contact(api, t, name=f"Ramesh {EVIL}", email="ramesh@client.example")
     post_id = draft(api, t.writer, t.brand_id)
     api.patch(f"{API}/posts/{post_id}", json={"title": f"Offer {EVIL}"}, headers=t.writer.headers)
-    assert submit(api, t.writer, post_id, assign_to_contact_id=cid).status_code == 200
+    assert submit(api, t.priya, post_id, assign_to_contact_id=cid).status_code == 200
     _set_round(db_exec, post_id, due_in_hours=4)
     _run_reminders()
     _send()
     [to_client] = _to("ramesh@client.example")
     _only_our_links(to_client)
     assert "Sweets [link removed]" in to_client.subject and "/email/stop#" in to_client.text
-    [to_sharer] = _to(t.writer.email)
+    [to_sharer] = _to(t.priya.email)
     _only_our_links(to_sharer)
 
 
