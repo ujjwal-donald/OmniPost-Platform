@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import { api, type Post, type PostList, type Schemas, type SocialAccount } from "./api";
 import { useAuth } from "./auth";
+import { pendingCountKey } from "./start";
 import { ALL_BRANDS, useWorkspace } from "./workspace";
 
 export type Member = Schemas["MemberResponse"];
@@ -27,17 +28,35 @@ export const keys = {
 };
 
 /** Workspace-wide posts (optionally one status), honouring the brand filter. */
-export function useWorkspacePosts(opts: { status?: Post["status"]; overdue?: boolean; limit?: number; page?: number } = {}) {
+export function useWorkspacePosts(
+  opts: { status?: Post["status"]; overdue?: boolean; noDate?: boolean; limit?: number; page?: number; enabled?: boolean } = {},
+) {
   const { workspace, brandId } = useWorkspace();
-  const { status, overdue = false, limit = 20, page = 1 } = opts;
+  const { status, overdue = false, noDate = false, limit = 20, page = 1, enabled = true } = opts;
   return useQuery({
-    queryKey: [...keys.wsPosts(workspace?.id), brandId, status ?? "all", overdue, limit, page],
+    queryKey: [...keys.wsPosts(workspace?.id), brandId, status ?? "all", overdue, noDate, limit, page],
     queryFn: () =>
       api<PostList>(`/workspaces/${workspace!.id}/posts`, {
-        query: { status, overdue: overdue || undefined, limit, page, brand_id: brandId === ALL_BRANDS ? undefined : brandId },
+        query: { status, overdue: overdue || undefined, no_date: noDate || undefined, limit, page, brand_id: brandId === ALL_BRANDS ? undefined : brandId },
       }),
+    enabled: !!workspace && enabled,
+  });
+}
+
+/** How many posts wait for approval: the number in the menu. (First filled by loadStart.) */
+export function usePendingCount(): number {
+  const { workspace, brandId } = useWorkspace();
+  const pending = useQuery({
+    queryKey: pendingCountKey(workspace?.id, brandId),
+    queryFn: async () =>
+      (
+        await api<PostList>(`/workspaces/${workspace!.id}/posts`, {
+          query: { status: "pending_approval", limit: 1, brand_id: brandId === ALL_BRANDS ? undefined : brandId },
+        })
+      ).total,
     enabled: !!workspace,
   });
+  return pending.data ?? 0;
 }
 
 export type Home = Schemas["HomeResponse"];

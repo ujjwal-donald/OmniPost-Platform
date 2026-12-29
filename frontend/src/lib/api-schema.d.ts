@@ -201,6 +201,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Start */
+        get: operations["start_api_v1_start_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workspaces": {
         parameters: {
             query?: never;
@@ -1703,7 +1720,7 @@ export interface paths {
         put?: never;
         /**
          * Meta Data Deletion
-         * @description Meta data-deletion request — must return a status URL + code.
+         * @description Meta data-deletion request: erased before we answer. Must return a status URL + code.
          */
         post: operations["meta_data_deletion_api_v1_webhooks_meta_data_deletion_post"];
         delete?: never;
@@ -3741,8 +3758,6 @@ export interface components {
             id: string;
             /** Title */
             title?: string | null;
-            /** Caption */
-            caption: string;
             /** Status */
             status: string;
             /** Scheduled At */
@@ -3754,11 +3769,6 @@ export interface components {
              * Format: uuid
              */
             brand_id: string;
-            /**
-             * Media
-             * @default []
-             */
-            media: components["schemas"]["PostMediaResponse"][];
         };
         /** CaptionTemplateListResponse */
         CaptionTemplateListResponse: {
@@ -4009,6 +4019,19 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /** HomeBrandCounts */
+        HomeBrandCounts: {
+            /**
+             * Scheduled
+             * @default 0
+             */
+            scheduled: number;
+            /**
+             * Waiting
+             * @default 0
+             */
+            waiting: number;
+        };
         /**
          * HomeResponse
          * @description Everything Home shows about posts, in one request.
@@ -4018,8 +4041,14 @@ export interface components {
             counts: {
                 [key: string]: number;
             };
-            /** Recent */
-            recent: components["schemas"]["PostResponse"][];
+            /** Brands */
+            brands: {
+                [key: string]: components["schemas"]["HomeBrandCounts"];
+            };
+            /** Published Times */
+            published_times: string[];
+            /** Recently Published */
+            recently_published: components["schemas"]["PostResponse"][];
             /** Pending Approval */
             pending_approval: components["schemas"]["PostResponse"][];
             /** Approved */
@@ -4028,8 +4057,10 @@ export interface components {
             failed: components["schemas"]["PostResponse"][];
             /** Partially Published */
             partially_published: components["schemas"]["PostResponse"][];
-            /** Scheduled */
-            scheduled: components["schemas"]["PostResponse"][];
+            /** Upcoming */
+            upcoming: components["schemas"]["PostResponse"][];
+            /** Upcoming Total */
+            upcoming_total: number;
         };
         /** InvitationCreate */
         InvitationCreate: {
@@ -5071,6 +5102,31 @@ export interface components {
          * @enum {string}
          */
         SocialPlatform: "facebook" | "instagram" | "linkedin" | "x";
+        /** StartResponse */
+        StartResponse: {
+            /** Workspaces */
+            workspaces: components["schemas"]["WorkspaceResponse"][];
+            open?: components["schemas"]["StartWorkspace"] | null;
+        };
+        /** StartWorkspace */
+        StartWorkspace: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Brands */
+            brands: components["schemas"]["BrandResponse"][];
+            /** Members */
+            members: components["schemas"]["MemberResponse"][];
+            /** Accounts */
+            accounts: components["schemas"]["SocialAccountResponse"][];
+            features: components["schemas"]["WorkspaceFeaturesResponse"];
+            /** Pending Approval */
+            pending_approval: number;
+            /** Unread */
+            unread: number;
+        };
         /** StopRequest */
         StopRequest: {
             /** Token */
@@ -5783,6 +5839,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AuthResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_api_v1_start_get: {
+        parameters: {
+            query?: {
+                /** @description The one opened last; if it isn't mine, my newest */
+                workspace_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StartResponse"];
                 };
             };
             /** @description Validation Error */
@@ -6822,6 +6910,8 @@ export interface operations {
                 assigned_to?: string | null;
                 /** @description Only posts waiting for approval past their deadline */
                 overdue?: boolean;
+                /** @description Only posts still to be scheduled: drafts, waiting, approved */
+                no_date?: boolean;
                 page?: number;
                 limit?: number;
             };

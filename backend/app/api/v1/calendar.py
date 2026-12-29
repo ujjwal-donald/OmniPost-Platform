@@ -5,14 +5,12 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
 
 from app.core.dependencies import get_current_user, get_workspace_member
 from app.core.rate_limit import workspace_rate_limit
 from app.db.session import get_db
 from app.models import Brand, Post, User
 from app.schemas.schemas import CalendarPost
-from app.api.v1.posts import media_schema
 
 router = APIRouter(tags=["Calendar"], dependencies=[Depends(workspace_rate_limit)])
 
@@ -40,8 +38,8 @@ async def calendar(
     await get_workspace_member(workspace_id, db, user)
 
     stmt = (
-        select(Post)
-        .options(selectinload(Post.media))
+        # Only what a day cell shows: captions and photo links made this answer 1 MB.
+        select(Post.id, Post.title, Post.status, Post.scheduled_at, Post.published_at, Post.brand_id)
         .join(Brand, Brand.id == Post.brand_id)
         .where(Brand.workspace_id == workspace_id)
     )
@@ -72,9 +70,9 @@ async def calendar(
     result = await db.execute(stmt.limit(MAX_POSTS))
     return [
         CalendarPost(
-            id=p.id, title=p.title, caption=p.caption, status=p.status.value,
+            id=p.id, title=p.title, status=p.status.value,
             scheduled_at=p.scheduled_at, published_at=p.published_at,
-            brand_id=p.brand_id, media=[media_schema(m) for m in p.media],
+            brand_id=p.brand_id,
         )
-        for p in result.scalars().all()
+        for p in result.all()
     ]

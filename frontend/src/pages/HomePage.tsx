@@ -48,8 +48,8 @@ export function HomePage() {
   const { workspace, brands, brandId, brandName } = useWorkspace();
   const firstName = user?.full_name.split(" ")[0] ?? "";
 
-  // One request for every post card: recent posts, a preview per status with
-  // exact totals, and the overdue count (it used to be seven requests).
+  // One request for every post card: a preview per status with exact totals,
+  // the newest published posts, and the counts per brand and per day.
   const home = useHome();
   const part = (items: Post[] | undefined, total?: number) => ({
     data: home.data && items ? { items, total: total ?? items.length } : undefined,
@@ -58,13 +58,14 @@ export function HomePage() {
     refetch: home.refetch,
   });
   const counts = home.data?.counts ?? {};
-  const recent = part(home.data?.recent);
+  const published = home.data?.recently_published ?? [];
   const pending = part(home.data?.pending_approval, counts.pending_approval ?? 0);
   const overdue = part(home.data ? [] : undefined, counts.overdue ?? 0);
   const approved = part(home.data?.approved, counts.approved ?? 0);
   const failed = part(home.data?.failed, counts.failed ?? 0);
   const partial = part(home.data?.partially_published, counts.partially_published ?? 0);
-  const scheduled = part(home.data?.scheduled, counts.scheduled ?? 0);
+  const upcoming = home.data?.upcoming ?? [];
+  const publishedTimes = home.data?.published_times;
   const accounts = useAccounts();
   const features = useFeatures();
   const usage = useQuery({
@@ -83,46 +84,20 @@ export function HomePage() {
   const brandOf = (id: string) => brands.find((b) => b.id === id);
 
   const now = Date.now();
-  const posts = recent.data?.items ?? [];
 
-  const upcoming = useMemo(
-    () =>
-      (scheduled.data?.items ?? [])
-        .filter((p) => p.scheduled_at && new Date(p.scheduled_at).getTime() - now < 7 * DAY)
-        .sort((a, b) => new Date(a.scheduled_at!).getTime() - new Date(b.scheduled_at!).getTime()),
-    [scheduled.data, now],
-  );
-  const published = useMemo(
-    () =>
-      posts
-        .filter((p) => p.published_at)
-        .sort((a, b) => new Date(b.published_at!).getTime() - new Date(a.published_at!).getTime()),
-    [posts],
-  );
   const activity = useMemo(() => {
     const days = Array.from({ length: 14 }, (_, i) => {
       const d = new Date(now - (13 - i) * DAY);
       d.setHours(0, 0, 0, 0);
       return { start: d.getTime(), count: 0 };
     });
-    for (const p of published) {
-      const t = new Date(p.published_at!).getTime();
+    for (const at of publishedTimes ?? []) {
+      const t = new Date(at).getTime();
       const bucket = days.find((d) => t >= d.start && t < d.start + DAY);
       if (bucket) bucket.count++;
     }
     return days;
-  }, [published, now]);
-  const perBrand = useMemo(() => {
-    const m = new Map<string, { scheduled: number; waiting: number }>();
-    for (const p of posts) {
-      const e = m.get(p.brand_id) ?? { scheduled: 0, waiting: 0 };
-      if (p.status === "scheduled") e.scheduled++;
-      if (p.status === "pending_approval") e.waiting++;
-      m.set(p.brand_id, e);
-    }
-    return m;
-  }, [posts]);
-
+  }, [publishedTimes, now]);
   const activeAccounts = (accounts.data ?? []).filter((a) => a.is_active);
   const accountStates = activeAccounts.map((a) => ({ account: a, health: accountHealth(a, platformEnabled(features.data, a.platform)) }));
   const working = accountStates.filter((s) => s.health.tone === "success").length;
@@ -177,11 +152,11 @@ export function HomePage() {
   const setup = {
     brand: brands.length > 0,
     account: activeAccounts.length > 0,
-    post: posts.length > 0,
-    approved: posts.some((p) => ["approved", "scheduled", "published", "partially_published"].includes(p.status)),
+    post: Object.entries(counts).some(([status, n]) => status !== "overdue" && n > 0),
+    approved: ["approved", "scheduled", "published", "partially_published"].some((status) => (counts[status] ?? 0) > 0),
   };
   const setupDone = Object.values(setup).every(Boolean);
-  const loadingCore = recent.isLoading || accounts.isLoading;
+  const loadingCore = home.isLoading || accounts.isLoading;
   const brandQuery = brandId === ALL_BRANDS ? "" : `&brand=${brandId}`;
   const total = todos.length;
 
@@ -266,15 +241,15 @@ export function HomePage() {
                 Open calendar →
               </Link>
             </div>
-            {scheduled.isLoading ? (
+            {home.isLoading ? (
               <Skeleton className="h-40 rounded-2xl" />
-            ) : scheduled.isError ? (
-              <InlineLoadError what="the schedule" onRetry={() => void scheduled.refetch()} />
+            ) : home.isError ? (
+              <InlineLoadError what="the schedule" onRetry={() => void home.refetch()} />
             ) : upcoming.length === 0 ? (
               <p className="m-0 text-muted-foreground">Nothing scheduled in the next 7 days.</p>
             ) : (
               <ul className="stagger m-0 grid grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-3.5 p-0">
-                {upcoming.slice(0, 5).map((p) => (
+                {upcoming.map((p) => (
                   <li key={p.id} className="list-none">
                     <Link to={`/posts/${p.id}`} className="lift flex h-full flex-col gap-2.5 rounded-2xl border bg-card p-2 pb-3 text-foreground no-underline hover:bg-surface-hover">
                       <span className="relative block">
@@ -312,7 +287,7 @@ export function HomePage() {
             </p>
             <div className="grid grid-cols-3 gap-2.5 border-t pt-4">
               <Stat value={accounts.isLoading ? "–" : `${working} / ${activeAccounts.length}`} label="Accounts working" />
-              <Stat value={scheduled.isLoading ? "–" : String(upcoming.length)} label="Next 7 days" />
+              <Stat value={home.isLoading ? "–" : String(home.data?.upcoming_total ?? 0)} label="Next 7 days" />
               <Stat value={pending.isLoading ? "–" : String(pending.data?.total ?? 0)} label="Waiting for you" to={`/posts?status=pending_approval${brandQuery}`} />
             </div>
             {(overdue.data?.total ?? 0) > 0 && (
@@ -330,7 +305,7 @@ export function HomePage() {
               <TileTitle id="activity-h">Last 14 Days</TileTitle>
               <span className="text-[13px] text-muted-foreground">{activity.reduce((s, d) => s + d.count, 0)} published</span>
             </div>
-            {recent.isLoading ? (
+            {home.isLoading ? (
               <Skeleton className="h-20" />
             ) : (
               <div
@@ -365,13 +340,13 @@ export function HomePage() {
                 All posts →
               </Link>
             </div>
-            {recent.isLoading ? (
+            {home.isLoading ? (
               <Skeleton className="h-40" />
             ) : published.length === 0 ? (
               <p className="m-0 text-muted-foreground">Nothing published yet. Your first post will show up here.</p>
             ) : (
               <ul className="stagger m-0 grid grid-cols-2 gap-3 p-0">
-                {published.slice(0, 4).map((p) => {
+                {published.map((p) => {
                   const links = Object.values((p.publish_result ?? {}) as Record<string, { url?: string }>)
                     .map((r) => r.url)
                     .filter(Boolean) as string[];
@@ -410,7 +385,7 @@ export function HomePage() {
             </div>
             <ul className="m-0 flex flex-col gap-3 p-0">
               {brands.slice(0, 4).map((b) => {
-                const c = perBrand.get(b.id) ?? { scheduled: 0, waiting: 0 };
+                const c = home.data?.brands[b.id] ?? { scheduled: 0, waiting: 0 };
                 return (
                   <li key={b.id} className="flex list-none flex-wrap items-center gap-3.5 rounded-2xl border bg-secondary p-3.5">
                     <BrandLogo brand={b} className="size-12 rounded-xl text-sm" />

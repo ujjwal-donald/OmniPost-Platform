@@ -117,7 +117,7 @@ class S3Storage:
         window = settings.S3_DISPLAY_LINK_WINDOW_SECONDS
         signed_at = int(time.time()) // window * window
         try:
-            return self._presign_at(key, signed_at, expires=2 * window)
+            return _kept_link(self, key, signed_at, 2 * window)
         except Exception:  # noqa: BLE001 — a working (if changing) link beats none
             logger.warning("stable display link failed for %s; using a fresh one", key, exc_info=True)
             return self._presign(key, settings.S3_PRESIGN_EXPIRY_SECONDS)
@@ -147,6 +147,14 @@ class S3Storage:
                                           signed_at=datetime.fromtimestamp(signed_at, timezone.utc))
         signer.add_auth(request)
         return request.url
+
+
+@lru_cache(maxsize=20_000)
+def _kept_link(storage: "S3Storage", key: str, signed_at: int, expires: int) -> str:
+    """The link is the same for the whole window, so it is signed once: a screen
+    with a hundred photos spent most of its time signing them again. Links of an
+    earlier window drop out by themselves (about 10 MB when full)."""
+    return storage._presign_at(key, signed_at, expires=expires)
 
 
 @lru_cache

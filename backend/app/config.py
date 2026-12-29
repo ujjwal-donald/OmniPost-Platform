@@ -47,7 +47,7 @@ class Settings(BaseSettings):
     WORKER_STATEMENT_TIMEOUT_MS: int = 60_000
 
     # --- Redis (Celery broker + rate limiting) ---
-    REDIS_URL: str = "redis://localhost:6379/0"
+    REDIS_URL: str = "redis://127.0.0.1:6379/0"   # not "localhost": Windows tries IPv6 first and waits 2 s
 
     # --- Auth / JWT (PyJWT; python-jose is NOT used: CVE-2024-33663/64) ---
     SECRET_KEY: str

@@ -12,12 +12,12 @@ Invariants enforced here (and re-verified in the worker):
 - Scheduling: target social accounts must belong to the post's workspace.
 """
 import logging
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import List, Optional
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request, status
-from sqlalchemy import func, select, update
+from sqlalchemy import func, literal, select, union_all, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 from starlette.concurrency import run_in_threadpool
@@ -34,7 +34,7 @@ from app.models import (
     Post, PostStatus, PublishJob, SocialAccount, SocialPlatform, UsageLog, User, Workspace,
 )
 from app.schemas.schemas import (
-    AccountValidation, ApprovalLogResponse, HomeResponse, JobResponse, MessageResponse, PostCreate,
+    AccountValidation, ApprovalLogResponse, HomeBrandCounts, HomeResponse, JobResponse, MessageResponse, PostCreate,
     PostListResponse, PostMediaResponse, PostResponse, PostUpdate,
     PublishNowRequest, RejectRequest, RetryRequest, ScheduleRequest, ScheduleResponse,
     ValidateRequest, ValidateResponse,
@@ -165,6 +165,7 @@ async def list_workspace_posts(
     assigned_to: Optional[str] = Query(None, pattern="^me$",
                                        description="`me`: posts waiting for MY approval"),
     overdue: bool = Query(False, description="Only posts waiting for approval past their deadline"),
+    no_date: bool = Query(False, description="Only posts still to be scheduled: drafts, waiting, approved"),
     page: int = Query(1, ge=1),
     limit: int = Query(20, ge=1, le=100),
     db: AsyncSession = Depends(get_db),
@@ -190,6 +191,10 @@ async def list_workspace_posts(
         late = (Post.status == PostStatus.PENDING_APPROVAL, Post.approval_due_at < func.now())
         base = base.where(*late)
         count_q = count_q.where(*late)
+    if no_date:
+        undated = Post.status.in_((PostStatus.DRAFT, PostStatus.PENDING_APPROVAL, PostStatus.APPROVED))
+        base = base.where(undated)
+        count_q = count_q.where(undated)
 
     total = (await db.execute(count_q)).scalar() or 0
     result = await db.execute(
@@ -215,31 +220,58 @@ async def workspace_home(
     if brand_id:
         scope.append(Post.brand_id == brand_id)
 
-    def posts(*where, order=Post.updated_at.desc(), limit: int = 5):
-        return (select(Post).join(Brand, Brand.id == Post.brand_id).where(*scope, *where)
-                .options(selectinload(Post.media)).order_by(order).limit(limit))
+    now = datetime.now(timezone.utc)
+    next_week = (Post.status == PostStatus.SCHEDULED, Post.scheduled_at < now + timedelta(days=7))
 
-    counts = {status.value: count for status, count in (await db.execute(
-        select(Post.status, func.count(Post.id)).join(Brand, Brand.id == Post.brand_id)
-        .where(*scope).group_by(Post.status)
-    )).all()}
-    counts["overdue"] = await db.scalar(
-        select(func.count(Post.id)).join(Brand, Brand.id == Post.brand_id)
-        .where(*scope, Post.status == PostStatus.PENDING_APPROVAL, Post.approval_due_at < func.now())
-    ) or 0
+    def scoped(*columns):
+        return select(*columns).join(Brand, Brand.id == Post.brand_id).where(*scope)
 
-    async def listed(stmt) -> list[PostResponse]:
-        return [post_schema(p) for p in (await db.scalars(stmt)).all()]
+    counts: dict[str, int] = {}
+    brands: dict[UUID, HomeBrandCounts] = {}
+    for brand, status_, n in (await db.execute(
+        scoped(Post.brand_id, Post.status, func.count(Post.id)).group_by(Post.brand_id, Post.status)
+    )).all():
+        counts[status_.value] = counts.get(status_.value, 0) + n
+        of_brand = brands.setdefault(brand, HomeBrandCounts())
+        if status_ == PostStatus.SCHEDULED:
+            of_brand.scheduled = n
+        elif status_ == PostStatus.PENDING_APPROVAL:
+            of_brand.waiting = n
+    counts["overdue"], upcoming_total = (await db.execute(scoped(
+        func.count(Post.id).filter(Post.status == PostStatus.PENDING_APPROVAL, Post.approval_due_at < func.now()),
+        func.count(Post.id).filter(*next_week),
+    ))).one()
+
+    # Each card's posts are found by id first, then all loaded together with
+    # their photos: three questions to the database instead of twelve.
+    newest = Post.updated_at.desc()
+    parts = {
+        "pending_approval": ((Post.status == PostStatus.PENDING_APPROVAL,), newest, 5),
+        "approved": ((Post.status == PostStatus.APPROVED,), newest, 5),
+        "failed": ((Post.status == PostStatus.FAILED,), newest, 5),
+        "partially_published": ((Post.status == PostStatus.PARTIALLY_PUBLISHED,), newest, 5),
+        "recently_published": ((Post.published_at.is_not(None),), Post.published_at.desc(), 4),
+        "upcoming": (next_week, Post.scheduled_at.asc(), 5),
+    }
+    found = (await db.execute(union_all(*(
+        select(scoped(Post.id, literal(part).label("part"), func.row_number().over(order_by=order).label("place"))
+               .where(*where).order_by(order).limit(limit).subquery())
+        for part, (where, order, limit) in parts.items()
+    )))).all()
+    loaded = {p.id: p for p in (await db.scalars(
+        select(Post).options(selectinload(Post.media)).where(Post.id.in_({row.id for row in found}))
+    )).all()} if found else {}
+    cards: dict[str, list[PostResponse]] = {part: [] for part in parts}
+    for row in sorted(found, key=lambda r: r.place):
+        if row.id in loaded:   # deleted in between
+            cards[row.part].append(post_schema(loaded[row.id]))
 
     return HomeResponse(
-        counts=counts,
-        recent=await listed(posts(limit=100)),
-        pending_approval=await listed(posts(Post.status == PostStatus.PENDING_APPROVAL)),
-        approved=await listed(posts(Post.status == PostStatus.APPROVED)),
-        failed=await listed(posts(Post.status == PostStatus.FAILED)),
-        partially_published=await listed(posts(Post.status == PostStatus.PARTIALLY_PUBLISHED)),
-        scheduled=await listed(posts(Post.status == PostStatus.SCHEDULED,
-                                     order=Post.scheduled_at.asc().nulls_last(), limit=50)),
+        counts=counts, brands=brands, upcoming_total=upcoming_total,
+        published_times=(await db.scalars(
+            scoped(Post.published_at).where(Post.published_at >= now - timedelta(days=15))
+            .order_by(Post.published_at.desc()).limit(5000))).all(),
+        **cards,
     )
 
 

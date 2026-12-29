@@ -1,7 +1,7 @@
 import uuid
 
 from sqlalchemy import (
-    Boolean, CheckConstraint, Column, DateTime, ForeignKey,
+    Boolean, CheckConstraint, Column, DateTime, ForeignKey, Index,
     Integer, String, Text, func,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
@@ -28,6 +28,7 @@ class Post(Base):
             "NOT (assigned_approver_id IS NOT NULL AND assigned_contact_id IS NOT NULL)",
             name="ck_posts_single_assignee",
         ),
+        Index("ix_posts_brand_updated", "brand_id", "updated_at"),
     )
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)

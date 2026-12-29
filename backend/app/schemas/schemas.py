@@ -484,15 +484,23 @@ class PostListResponse(BaseModel):
     limit: int
 
 
+class HomeBrandCounts(BaseModel):
+    scheduled: int = 0
+    waiting: int = 0
+
+
 class HomeResponse(BaseModel):
     """Everything Home shows about posts, in one request."""
     counts: dict[str, int]              # posts per status, plus "overdue"
-    recent: list[PostResponse]          # the 100 most recently changed
+    brands: dict[UUID, HomeBrandCounts]
+    published_times: list[datetime]     # the last 15 days, for the 14-day chart
+    recently_published: list[PostResponse]
     pending_approval: list[PostResponse]
     approved: list[PostResponse]
     failed: list[PostResponse]
     partially_published: list[PostResponse]
-    scheduled: list[PostResponse]       # up to 50, soonest first
+    upcoming: list[PostResponse]        # the first few of the next 7 days
+    upcoming_total: int
 
 
 class RejectRequest(BaseModel):
@@ -679,12 +687,10 @@ class MediaUploadResponse(BaseModel):
 class CalendarPost(BaseModel):
     id: UUID
     title: Optional[str] = None
-    caption: str
     status: str
     scheduled_at: Optional[datetime] = None
     published_at: Optional[datetime] = None
     brand_id: UUID
-    media: list[PostMediaResponse] = []
 
 
 # ── Templates ─────────────────────────────────────────────────────────

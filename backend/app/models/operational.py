@@ -1,6 +1,6 @@
 import uuid
 
-from sqlalchemy import Boolean, Column, DateTime, ForeignKey, String, Text, func
+from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Index, String, Text, func
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 
 from app.db.base import Base
@@ -10,6 +10,7 @@ from app.models.enums import AuditAction, OperationType, TemplateCategory, pg_en
 class UsageLog(Base):
     """Operational telemetry for quotas, rate limiting and future billing."""
     __tablename__ = "usage_logs"
+    __table_args__ = (Index("ix_usage_logs_workspace_operation_created", "workspace_id", "operation", "created_at"),)
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     workspace_id = Column(UUID(as_uuid=True), ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False, index=True)
@@ -44,6 +45,7 @@ class AuditEvent(Base):
     Rows are append-only: no UPDATE or DELETE, ever.
     """
     __tablename__ = "audit_events"
+    __table_args__ = (Index("ix_audit_events_created_at", "created_at"),)
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     workspace_id = Column(UUID(as_uuid=True), nullable=True, index=True)   # plain value — NO FK

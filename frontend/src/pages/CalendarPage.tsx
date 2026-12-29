@@ -70,8 +70,8 @@ export function CalendarPage() {
     return map;
   }, [cal.data]);
 
-  const unscheduled = useWorkspacePosts({ limit: 100 });
-  const notOnCalendar = (unscheduled.data?.items ?? []).filter((p) => ["draft", "pending_approval", "approved"].includes(p.status));
+  const unscheduled = useWorkspacePosts({ noDate: true, limit: 8 });
+  const notOnCalendar = unscheduled.data?.items ?? [];
 
   const today = dayKey(new Date());
   const startOfToday = new Date(new Date().setHours(0, 0, 0, 0)).getTime();
@@ -242,7 +242,7 @@ export function CalendarPage() {
             <p className="m-0 text-muted-foreground">Everything is scheduled.</p>
           ) : (
             <ul className="m-0 flex flex-col gap-2 p-0">
-              {notOnCalendar.slice(0, 8).map((p) => (
+              {notOnCalendar.map((p) => (
                 <li key={p.id} className="flex list-none items-center gap-2 rounded-xl border px-3 py-2.5 hover:bg-muted/60">
                   <Link to={`/posts/${p.id}`} className="flex min-w-0 flex-1 flex-col gap-1 text-foreground no-underline">
                     <span className="truncate font-semibold">{p.title || "Untitled post"}</span>
@@ -283,7 +283,7 @@ function defaultTimeOn(day: Date): Date {
 function DayPlanner({ day, onClose }: { day: Date | null; onClose: () => void }) {
   const navigate = useNavigate();
   const { brands, brandName } = useWorkspace();
-  const approved = useWorkspacePosts({ status: "approved", limit: 50 });
+  const approved = useWorkspacePosts({ status: "approved", limit: 50, enabled: day !== null });
   const at = day ? defaultTimeOn(day) : null;
   const items = approved.data?.items ?? [];
 

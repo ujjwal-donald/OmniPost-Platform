@@ -1,7 +1,8 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { api, type Brand, type Workspace } from "./api";
+import { loadStart } from "./start";
 
 const WS_KEY = "acc-workspace";
 const ALL_BRANDS = "all";
@@ -45,7 +46,21 @@ export function rememberWorkspace(id: string | null): void {
 }
 
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
-  const workspacesQ = useQuery({ queryKey: ["workspaces"], queryFn: () => api<Workspace[]>("/workspaces") });
+  const queryClient = useQueryClient();
+  // First one request that fills the cache for the whole frame (menu, brands, bell).
+  // The questions below then find their answers there; if it fails, they ask themselves.
+  const start = useQuery({
+    queryKey: ["start"],
+    queryFn: () => loadStart(queryClient, stored(WS_KEY)),
+    staleTime: Infinity,
+    refetchOnMount: "always",
+    retry: false,
+  });
+  const workspacesQ = useQuery({
+    queryKey: ["workspaces"],
+    queryFn: () => api<Workspace[]>("/workspaces"),
+    enabled: !start.isPending,
+  });
   const [workspaceId, setWorkspaceIdState] = useState<string | null>(() => stored(WS_KEY));
   const [brandId, setBrandId] = useState<string>(ALL_BRANDS);
 
@@ -89,12 +104,12 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       brandId,
       setBrandId,
       brandName,
-      isLoading: workspacesQ.isLoading,
+      isLoading: workspacesQ.isPending,
       isError: workspacesQ.isError && !workspacesQ.data,
       retry: () => void workspacesQ.refetch(),
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- refetch is stable
-    [workspaces, workspace, setWorkspaceId, brands, brandsQ.isError, brandId, brandName, workspacesQ.isLoading, workspacesQ.isError, workspacesQ.data],
+    [workspaces, workspace, setWorkspaceId, brands, brandsQ.isError, brandId, brandName, workspacesQ.isPending, workspacesQ.isError, workspacesQ.data],
   );
   return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>;
 }

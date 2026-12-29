@@ -39,7 +39,7 @@ import { accountHealth } from "@/lib/accountHealth";
 import { useAuth } from "@/lib/auth";
 import { brandStyle, initials } from "@/lib/brandColor";
 import { ROLE_LABEL } from "@/lib/format";
-import { featureEnabled, platformEnabled, useAccounts, useFeatureOff, useFeatures, useMyRole, useWorkspacePosts } from "@/lib/queries";
+import { featureEnabled, platformEnabled, useAccounts, useFeatureOff, useFeatures, useMyRole, usePendingCount } from "@/lib/queries";
 import { useTheme, type Theme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 import { ALL_BRANDS, useWorkspace } from "@/lib/workspace";
@@ -342,13 +342,13 @@ function SidebarWorkspace() {
 
 /** Counts shown next to sidebar items: posts waiting for approval, accounts that need fixing. */
 function useNavCounts() {
-  const pending = useWorkspacePosts({ status: "pending_approval", limit: 1 });
+  const pending = usePendingCount();
   const accounts = useAccounts();
   const features = useFeatures();
   const toFix = (accounts.data ?? []).filter(
     (a) => accountHealth(a, platformEnabled(features.data, a.platform)).tone !== "success",
   ).length;
-  return { pending: pending.data?.total ?? 0, toFix };
+  return { pending, toFix };
 }
 
 type SideItem = { to: string; label: string; icon: LucideIcon; active: boolean; badge?: ReactNode };

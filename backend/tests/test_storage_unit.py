@@ -77,6 +77,19 @@ def test_display_link_stays_the_same_within_a_window(signer, monkeypatch):
     assert signer.display_url("media/a.jpg") != first  # a new window signs anew
 
 
+def test_a_link_is_signed_once_per_window(signer, monkeypatch):
+    signed, real = [], signer._presign_at
+    signer._presign_at = lambda key, at_, expires: signed.append((key, at_)) or real(key, at_, expires)
+    start = 1_800_000_000 // WINDOW * WINDOW
+    for second in (1, 2, 3):
+        at(monkeypatch, start + second)
+        signer.display_url("media/a.jpg"), signer.display_url("media/b.jpg")
+    assert len(signed) == 2
+    at(monkeypatch, start + WINDOW)
+    signer.display_url("media/a.jpg")
+    assert len(signed) == 3
+
+
 def test_display_link_lasts_two_windows_from_the_window_start(signer, monkeypatch):
     start = 1_800_000_000 // WINDOW * WINDOW
     at(monkeypatch, start + WINDOW - 1)  # handed out at the very end of a window

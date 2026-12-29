@@ -2,12 +2,13 @@ from fastapi import APIRouter
 
 from app.api.v1 import (
     admin, ai, approvals, auth, brands, calendar, certificates, health, invitations, media, posts, public_approval,
-    public_contact, public_email, reports, social_accounts, templates, webhooks, workspaces,
+    public_contact, public_email, reports, social_accounts, start, templates, webhooks, workspaces,
 )
 
 api_v1_router = APIRouter()
 api_v1_router.include_router(health.router)
 api_v1_router.include_router(auth.router)
+api_v1_router.include_router(start.router)
 api_v1_router.include_router(workspaces.router)
 api_v1_router.include_router(invitations.router)
 api_v1_router.include_router(invitations.public_router)
