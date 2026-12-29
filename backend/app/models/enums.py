@@ -48,6 +48,7 @@ class AdminAlertType(str, enum.Enum):
     # Client approval links (0007)
     LINK_GUESSING = "link_guessing"          # many invalid link tokens from one IP
     LINK_VOLUME_SPIKE = "link_volume_spike"  # one workspace creating unusually many links
+    BACKUP_MISSING = "backup_missing"        # no fresh database backup, or none in the second place (0023)
 
 
 class AlertSeverity(str, enum.Enum):

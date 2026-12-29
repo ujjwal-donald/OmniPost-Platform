@@ -14,6 +14,7 @@ const TYPE_LABEL: Record<string, string> = {
   link_guessing: "Link guessing",
   link_volume_spike: "Many client links",
   repeat_signups: "Repeat sign-ups",
+  backup_missing: "Backup missing",
 };
 
 const METRIC_TEXT: Record<string, string> = {
@@ -43,6 +44,10 @@ function describe(a: AdminAlert, featureName: (key: string) => string): string {
       return `${n(d.invalid_tokens)} wrong client-link codes from one address in an hour.`;
     case "link_volume_spike":
       return `${n(d.links_last_24h)} client approval links created in 24 hours.`;
+    case "backup_missing": {
+      const last = typeof d.last === "string" ? `The last one is from ${fmtDateTime(d.last)}.` : "There is none yet.";
+      return `${d.what === "copy" ? "No fresh backup in the second place" : "No fresh database backup"} for ${n(d.limit_hours)} hours. ${last}${d.problem ? ` ${String(d.problem)}` : ""}`;
+    }
     default:
       return Object.entries(d).map(([k, v]) => `${k}: ${n(v)}`).join(", ");
   }

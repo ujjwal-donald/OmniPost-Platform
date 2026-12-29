@@ -136,6 +136,10 @@ class Settings(BaseSettings):
     SENTRY_ENVIRONMENT: str = ""  # empty = ENVIRONMENT
     SENTRY_TRACES_SAMPLE_RATE: float = 0.0  # performance tracing; errors are always sent
 
+    # Staff get an alert when the newest backup, or its copy in the second place,
+    # is older than this. 0 = not checked (only the production stack makes backups).
+    BACKUP_ALERT_HOURS: int = 0
+
     # --- Outgoing email (docs/approval_reminders_certificate_plan.md §10) ---
     # "console" writes each email to the log (development); "smtp" sends it
     # through any provider's SMTP relay (SES, Resend, Brevo, Postmark…);

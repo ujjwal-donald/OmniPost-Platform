@@ -5,15 +5,27 @@ from fastapi import APIRouter, Depends
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import settings
 from app.db.session import get_admin_db
 from app.models import (
-    AdminAlert, AlertStatus, JobStatus, OperationType, Plan, Post, PublishJob,
+    AdminAlert, AlertStatus, BackupRun, JobStatus, OperationType, Plan, Post, PublishJob,
     UsageLog, User, Workspace, WorkspaceStatus,
 )
-from app.schemas.admin import AdminOverview, ApprovalStats
+from app.schemas.admin import AdminOverview, ApprovalStats, BackupStatus
 from app.services.approval_stats import approval_stats
 
 router = APIRouter()
+
+
+async def _backups(db: AsyncSession) -> BackupStatus | None:
+    if not settings.BACKUP_ALERT_HOURS:
+        return None
+    newest = (await db.execute(select(BackupRun.finished_at, BackupRun.size_bytes).where(BackupRun.file_name.is_not(None))
+                               .order_by(BackupRun.finished_at.desc()).limit(1))).one_or_none()
+    offsite = await db.scalar(select(func.max(BackupRun.finished_at)).where(BackupRun.stored_offsite_at.is_not(None)))
+    limit = datetime.now(timezone.utc) - timedelta(hours=settings.BACKUP_ALERT_HOURS)
+    return BackupStatus(last_at=newest.finished_at if newest else None, size_bytes=newest.size_bytes if newest else None,
+                        last_offsite_at=offsite, late=newest is None or newest.finished_at < limit or offsite is None or offsite < limit)
 
 
 @router.get("/overview", response_model=AdminOverview)
@@ -50,5 +62,6 @@ async def overview(db: AsyncSession = Depends(get_admin_db)):
         open_alerts=await count(
             select(func.count(AdminAlert.id)).where(AdminAlert.status != AlertStatus.RESOLVED)),
         client_approvals=ApprovalStats(**await approval_stats(db)),
+        backups=await _backups(db),
         database_role=await db.scalar(text("SELECT current_user")),
     )

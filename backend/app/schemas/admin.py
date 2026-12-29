@@ -52,6 +52,14 @@ class ApprovalStats(BaseModel):
     workspaces_using_links: Optional[int] = None   # overview only
 
 
+class BackupStatus(BaseModel):
+    """The database backups of this server (deploy/backup)."""
+    last_at: Optional[datetime] = None            # the newest backup
+    last_offsite_at: Optional[datetime] = None    # the newest one that is also in the second place
+    size_bytes: Optional[int] = None
+    late: bool                                    # one of the two is older than it should be
+
+
 class AdminOverview(BaseModel):
     workspaces_total: int
     workspaces_suspended: int
@@ -66,6 +74,7 @@ class AdminOverview(BaseModel):
     jobs_needing_review: int
     open_alerts: int
     client_approvals: Optional[ApprovalStats] = None
+    backups: Optional[BackupStatus] = None   # None = this server makes none (a development computer)
     database_role: str   # the PostgreSQL role this API runs as — expected: omnipost_admin
 
 

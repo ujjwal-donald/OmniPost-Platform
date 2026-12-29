@@ -160,3 +160,16 @@ class AdminAlert(Base):
     resolved_at = Column(DateTime(timezone=True), nullable=True)
     resolved_by_user_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
     resolution_note = Column(Text, nullable=True)
+
+
+class BackupRun(Base):
+    """One run of the backup service (deploy/backup), which writes this table."""
+    __tablename__ = "backup_runs"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    started_at = Column(DateTime(timezone=True), nullable=False)
+    finished_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now(), index=True)
+    file_name = Column(String(100), nullable=True)              # NULL = it failed, see `error`
+    size_bytes = Column(BigInteger, nullable=True)
+    stored_offsite_at = Column(DateTime(timezone=True), nullable=True)
+    error = Column(Text, nullable=True)

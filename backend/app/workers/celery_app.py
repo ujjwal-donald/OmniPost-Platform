@@ -95,6 +95,10 @@ celery_app.conf.update(
             "task": "app.workers.tasks.monitoring.check_publishing_health",
             "schedule": 5 * 60.0,
         },
+        "check-backups": {
+            "task": "app.workers.tasks.monitoring.check_backups",
+            "schedule": 3600.0,
+        },
         # Views, likes, comments... of posts that reached the next age to be read.
         "collect-post-metrics": {
             "task": "app.workers.tasks.metrics.collect_post_metrics",

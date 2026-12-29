@@ -2791,7 +2791,7 @@ export interface components {
          * AdminAlertType
          * @enum {string}
          */
-        AdminAlertType: "over_limit" | "usage_mismatch" | "usage_spike" | "repeat_signups" | "high_failure_rate" | "link_guessing" | "link_volume_spike";
+        AdminAlertType: "over_limit" | "usage_mismatch" | "usage_spike" | "repeat_signups" | "high_failure_rate" | "link_guessing" | "link_volume_spike" | "backup_missing";
         /**
          * AdminAlertUpdate
          * @description Acknowledge ("seen, looking into it") or resolve ("dealt with").
@@ -2939,6 +2939,7 @@ export interface components {
             /** Open Alerts */
             open_alerts: number;
             client_approvals?: components["schemas"]["ApprovalStats"] | null;
+            backups?: components["schemas"]["BackupStatus"] | null;
             /** Database Role */
             database_role: string;
         };
@@ -3665,6 +3666,20 @@ export interface components {
         BackupCodes: {
             /** Backup Codes */
             backup_codes: string[];
+        };
+        /**
+         * BackupStatus
+         * @description The database backups of this server (deploy/backup).
+         */
+        BackupStatus: {
+            /** Last At */
+            last_at?: string | null;
+            /** Last Offsite At */
+            last_offsite_at?: string | null;
+            /** Size Bytes */
+            size_bytes?: number | null;
+            /** Late */
+            late: boolean;
         };
         /** Body_meta_data_deletion_api_v1_webhooks_meta_data_deletion_post */
         Body_meta_data_deletion_api_v1_webhooks_meta_data_deletion_post: {

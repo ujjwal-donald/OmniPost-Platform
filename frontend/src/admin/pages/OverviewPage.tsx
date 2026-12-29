@@ -1,7 +1,7 @@
 import { Link } from "react-router";
 
 import { useAdmin, useOverview, usePlans, usedFor, useFeatures, type AuditList, type UsageReport } from "../api";
-import { Chip, num, PageHead, Region, TrailItem, useCrumbs } from "../ui";
+import { Chip, fmtDateTime, num, PageHead, Region, TrailItem, useCrumbs } from "../ui";
 
 export function OverviewPage() {
   useCrumbs([["Overview"]]);
@@ -29,6 +29,13 @@ export function OverviewPage() {
             <div className="reading"><dt>Published, 30 days</dt><dd>{num(o.posts_published_last_30_days)}</dd><dd className="sub">of <span className="mono">{num(o.posts_created_last_30_days)}</span> created</dd></div>
             <div className="reading"><dt>Failed publishing jobs</dt><dd className={o.jobs_failed ? "is-bad" : undefined}>{num(o.jobs_failed)}</dd><dd className="sub"><span className="mono">{o.jobs_needing_review}</span> waiting for review</dd></div>
             <div className="reading"><dt>Open alerts</dt><dd className={o.open_alerts ? "is-bad" : undefined}>{num(o.open_alerts)}</dd><dd className="sub">{o.open_alerts ? <Link to="/admin/alerts">See what was flagged</Link> : "Nothing flagged"}</dd></div>
+            {o.backups && (
+              <div className="reading">
+                <dt>Last backup</dt>
+                <dd className={o.backups.late ? "is-bad" : undefined}>{o.backups.last_at ? fmtDateTime(o.backups.last_at) : "None"}</dd>
+                <dd className="sub">{o.backups.last_offsite_at ? <>second place: <span className="mono">{fmtDateTime(o.backups.last_offsite_at)}</span></> : "No copy in a second place"}</dd>
+              </div>
+            )}
           </dl>
         )}
       </Region>

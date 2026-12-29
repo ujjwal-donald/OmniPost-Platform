@@ -12,7 +12,7 @@ Your own computer keeps using `backend/docker-compose.yml`, which is unchanged.
 | Redis | no password | password required |
 | API | 2 processes | 3 processes (`API_WORKERS`) |
 | Photos | on disk | Cloudflare R2 / S3 (Meta downloads them by URL) |
-| Backups | none | nightly, kept 14 days |
+| Backups | none | daily, encrypted, with a copy in a second place |
 | Error alerts | none | Sentry, when `SENTRY_DSN` is set |
 
 ## 1. What you need
@@ -99,34 +99,103 @@ Then update `.env` and run `up -d`.
 
 ## 5. Backups
 
-The `backup` service writes `deploy/backups/omnipost-<time>.dump` every 24 hours and deletes
-files older than 14 days. The log says `backup ok` or `BACKUP FAILED`:
+Every 24 hours the `backup` service:
+
+1. makes a backup of the database and reads it back completely, so a broken one is noticed;
+2. encrypts it. It never touches the disk unencrypted;
+3. keeps it in `deploy/backups` for 14 days, and never deletes the newest three;
+4. copies it to a second place.
+
+If something fails it tries again every 15 minutes. After 30 hours without a fresh backup, or without
+a fresh copy in the second place, the staff console raises an alert (and Sentry too, if it is set up).
+The console's overview shows the last backup.
+
+### Set it up (once)
+
+**1. Make the keys, on your own computer and not on the server.** In the project folder:
 
 ```sh
-docker compose -f docker-compose.prod.yml logs backup
+docker build -t omnipost-backup deploy/backup
+docker run --rm omnipost-backup age-keygen
 ```
 
-**A backup on the same server is lost with the server.** Copy the folder off the server
-every day. For example, use rclone to an R2 bucket that is separate from the media bucket, from the server's crontab:
+It prints two keys:
+
+- `AGE-SECRET-KEY-...` is the **private key**. It opens the backups. Save it in your password manager
+  and in one more safe place, such as on paper. **Without it no backup can ever be opened, not by us
+  either.** Never put it on the server.
+- `age1...` is the **public key** (very long). It can only lock. Put it in `deploy/.env` as `BACKUP_PUBLIC_KEY`.
+
+**2. Make the second place.** A private bucket at a company **other than** the one that runs the server
+and the one that keeps the photos, for example Backblaze B2 if the photos are at Cloudflare R2.
+
+- Make an access key for that bucket only, which may read, list and write, **but not delete**. Then
+  somebody who breaks into the server can't delete the backups there.
+- Add a rule to the bucket (a "lifecycle rule") that deletes files after **30 days**. Don't make it
+  longer: our privacy page says deleted data leaves the backups within 30 days.
+- Fill in the `BACKUP_S3_...` lines in `deploy/.env`.
+
+**3. Start it and try it.**
 
 ```sh
-15 3 * * *  rclone copy /path/to/omnipost/deploy/backups r2-backups:omnipost-db-backups --max-age 48h
+docker compose -f docker-compose.prod.yml up -d --build backup
+docker compose -f docker-compose.prod.yml logs backup          # "backup ok" and "copied to the second place"
+docker compose -f docker-compose.prod.yml exec backup omnipost-backup list
 ```
 
-The alternative is a managed database with point-in-time recovery (Neon, Supabase, RDS).
-To use one, point the `DATABASE_URL`s at it and remove the `postgres` and `backup` services.
+**Two things are not in the backup:**
 
-### Restore (test this once before real customers, then every few months)
+- `deploy/.env`. A restored database needs the same `FERNET_KEY` and `SECRET_KEY`: keep a copy of the
+  file in your password manager.
+- Photos and videos. They are in the object storage, which keeps its own copies, but a file deleted
+  there is gone.
+
+### Check that a backup works (before real customers, then every few months)
+
+This restores a backup next to the live database, shows what is in it, and removes it again. The app
+keeps running. It asks for the private key and doesn't write it down.
+
+```sh
+docker compose -f docker-compose.prod.yml exec backup omnipost-backup check omnipost-<time>.dump.age
+```
+
+### Go back to a backup
+
+Everything after that backup is lost from the live database, so take a fresh one first if you can
+(`exec backup omnipost-backup now`).
 
 ```sh
 # 1. Stop everything that writes to the database
 docker compose -f docker-compose.prod.yml stop api worker beat
-# 2. Restore a dump (replaces the current data)
-docker compose -f docker-compose.prod.yml exec -T backup \
-  pg_restore --clean --if-exists --no-owner --role=omnipost_owner -d ai_content /backups/omnipost-<time>.dump
-# 3. Start again
-docker compose -f docker-compose.prod.yml start api worker beat
+# 2. Put the backup in place. The database from before is kept beside it.
+docker compose -f docker-compose.prod.yml exec backup omnipost-backup replace omnipost-<time>.dump.age
+# 3. Start again. This also applies newer migrations.
+docker compose -f docker-compose.prod.yml up -d
 ```
+
+If the restore fails, the live database is not touched.
+
+What the restore takes care of:
+
+- **No double posts.** A post that was due since the backup may have gone out already, so it isn't sent
+  again. Within an hour the app marks it "Check on the platform" and tells the team, who can retry it.
+- **Everybody signs in again**, so a session that was ended since the backup doesn't come back.
+
+What you have to do yourself, for everything that happened after the backup was made:
+
+- Look through the calendar. A post that was moved or cancelled since then has its old time again.
+- Repeat data deletions: people or accounts erased since then are back in the database.
+- Reset the passwords and staff roles that were changed because of a problem.
+
+### The server is gone
+
+1. Set up a new server as in sections 1 and 2, with **your saved copy of `deploy/.env`**, and start it.
+2. `exec backup omnipost-backup list` shows the backups in the second place. Pick the right one by its
+   time: the new server has already added one of its own, which is empty.
+3. Go back to it as above. The file is fetched by itself.
+
+The alternative is a managed database with point-in-time recovery (Neon, Supabase, RDS).
+To use one, point the `DATABASE_URL`s at it, remove the `postgres` and `backup` services and set `BACKUP_ALERT_HOURS=0`.
 
 ## 6. Monitoring
 

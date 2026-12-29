@@ -30,7 +30,7 @@ from app.models.post import ApprovalLog, Post, PostMedia
 from app.models.social_account import PostMetricSnapshot, PublishJob, SocialAccount
 from app.models.operational import AuditEvent, CaptionTemplate, UsageLog
 from app.models.platform import (
-    AdminAlert, Feature, Plan, PlanFeature, PlatformSetting, UsageDaily,
+    AdminAlert, BackupRun, Feature, Plan, PlanFeature, PlatformSetting, UsageDaily,
     UserSetupToken, WorkspaceFeatureOverride,
 )
 from app.models.approval import (
@@ -49,7 +49,7 @@ __all__ = [
     "AdminAlertType", "AlertSeverity", "AlertStatus", "FeatureValueType",
     "PlatformRole", "SetupTokenPurpose", "WorkspaceStatus",
     "Plan", "Feature", "PlanFeature", "WorkspaceFeatureOverride", "PlatformSetting",
-    "UserSetupToken", "UsageDaily", "AdminAlert",
+    "UserSetupToken", "UsageDaily", "AdminAlert", "BackupRun",
     "ApprovalLinkDecision", "NotificationType", "ApprovalLink", "BrandContact", "Notification",
     "ApprovalReminder", "ApprovalCertificate", "ReminderStage", "ReminderChannel",
     "EmailOutbox", "EmailStatus", "WorkspaceInvitation", "InvitationOptOut", "ContactRequest",
