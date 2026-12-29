@@ -57,12 +57,23 @@ async def get_current_user(
     return user
 
 
-async def require_super_admin(user: User = Depends(get_current_user)) -> User:
+def passed_second_step(credentials: HTTPAuthorizationCredentials) -> bool:
+    """Did this session give a code? Call it after get_current_user has checked the token."""
+    return decode_access_token(credentials.credentials).get("second_step") is True
+
+
+async def require_super_admin(user: User = Depends(get_current_user),
+                              credentials: HTTPAuthorizationCredentials = Depends(bearer_scheme)) -> User:
     """Gate for every /admin route. The role is read from the database on
     each request (get_current_user loads the row), so removing it takes
-    effect at once. 404, not 403: the admin API does not exist for customers."""
+    effect at once. 404, not 403: the admin API does not exist for customers.
+    A password alone opens nothing here: the session must have passed the
+    second step."""
     if user.platform_role != PlatformRole.SUPER_ADMIN:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not Found")
+    if not passed_second_step(credentials):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
+                            detail="The staff console needs the second step: a code from your phone.")
     return user
 
 

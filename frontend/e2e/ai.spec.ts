@@ -6,7 +6,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 
-import { newAccount, newBrandAndPost, open, setFeature, expectNoSideways, setGlobalFeature, signIn, watchErrors } from "./helpers";
+import { newAccount, newBrandAndPost, open, setFeature, expectNoSideways, setGlobalFeature, signIn, watchErrors, staffCode } from "./helpers";
 import { STAFF } from "./paths";
 
 // Two tests here flip the platform-wide AI switch: one at a time, so neither turns it off under the other.
@@ -125,7 +125,7 @@ test("staff see a workspace's AI use in numbers, never its text", async ({ page,
       expect(r.status(), await r.text()).toBe(200);
     }
     // A numbered allowance, so there is a share to show.
-    const staff = await request.post("/api/v1/auth/login", { data: { email: STAFF.email, password: STAFF.password } });
+    const staff = await request.post("/api/v1/auth/login", { data: { email: STAFF.email, password: STAFF.password, code: staffCode(STAFF.email) } });
     const limit = await request.put(`/api/v1/admin/workspaces/${a.workspaceId}/features/max_ai_tokens_per_month`, {
       headers: { Authorization: `Bearer ${(await staff.json()).access_token}` },
       data: { enabled: true, limit: 10_000, reason: "Browser test" },

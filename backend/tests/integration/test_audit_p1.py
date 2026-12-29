@@ -55,10 +55,10 @@ def test_concurrent_refreshes_with_one_cookie_mint_exactly_one_session(api, db_e
 
 # ── SEC-13: staff observe workspaces, they never join one ──────────────
 def test_platform_staff_cannot_be_added_to_a_customer_workspace(api, db_exec):
-    from .conftest import register
+    from .conftest import make_staff, register
 
     staff = register(api, "Staff")
-    db_exec("UPDATE users SET platform_role = 'super_admin' WHERE id = :id", id=staff.user_id)
+    make_staff(db_exec, staff)
     customer = register(api, "Customer")
     why = {"reason": "integration test"}
 

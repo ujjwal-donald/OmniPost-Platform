@@ -23,7 +23,7 @@ from app.models.enums import (
     WorkspaceRole,
     WorkspaceStatus,
 )
-from app.models.user import RefreshToken, User
+from app.models.user import RefreshToken, StaffSecondStep, User
 from app.models.workspace import Workspace, WorkspaceMember
 from app.models.brand import Brand
 from app.models.post import ApprovalLog, Post, PostMedia
@@ -43,7 +43,7 @@ from app.models.ai import AIGeneration
 __all__ = [
     "ApprovalAction", "AuditAction", "JobStatus", "MediaType", "OperationType",
     "PostStatus", "SocialPlatform", "TemplateCategory", "ThemePreference", "WorkspaceRole",
-    "User", "RefreshToken", "Workspace", "WorkspaceMember", "Brand",
+    "User", "RefreshToken", "StaffSecondStep", "Workspace", "WorkspaceMember", "Brand",
     "Post", "PostMedia", "ApprovalLog", "SocialAccount", "PublishJob", "PostMetricSnapshot",
     "UsageLog", "CaptionTemplate", "AuditEvent",
     "AdminAlertType", "AlertSeverity", "AlertStatus", "FeatureValueType",

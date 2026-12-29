@@ -1,5 +1,7 @@
 import { Navigate, Route, Routes } from "react-router";
 
+import { SecondStepGate } from "@/pages/auth/SecondStep";
+
 import { AdminShell } from "./AdminShell";
 import { AlertsPage } from "./pages/AlertsPage";
 import { AuditPage } from "./pages/AuditPage";
@@ -18,7 +20,7 @@ import { WorkspacesPage } from "./pages/WorkspacesPage";
 export default function AdminRoutes() {
   return (
     <Routes>
-      <Route element={<AdminShell />}>
+      <Route element={<SecondStepGate><AdminShell /></SecondStepGate>}>
         <Route index element={<OverviewPage />} />
         <Route path="workspaces" element={<WorkspacesPage />} />
         <Route path="workspaces/:id/:tab?" element={<WorkspaceDetailPage />} />

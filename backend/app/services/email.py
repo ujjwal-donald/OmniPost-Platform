@@ -233,6 +233,14 @@ def password_changed_email(*, to: Recipient) -> tuple[str, str]:
     return subject, text
 
 
+def second_step_email(*, to: Recipient, what: str) -> tuple[str, str]:
+    """Platform staff: something changed about their second step. No link, as above."""
+    subject = f"Your {settings.PRODUCT_NAME} staff sign-in"
+    text = (f"Hi {to.first_name},\n\n{what} your {settings.PRODUCT_NAME} staff login.\n\nIf this was you, there is "
+            "nothing to do. If it wasn't, change your password now and tell another super admin at once.")
+    return subject, text
+
+
 def team_invitation_email(*, to: Recipient, inviter: str, team: str, role: str, link: str,
                           hours: int) -> tuple[str, str]:
     """Goes to people who may never have heard of us: say who is asking, and

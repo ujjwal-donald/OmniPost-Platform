@@ -41,6 +41,13 @@ export function UserDetailPage() {
     action: "FORCE_LOGOUT", entity, method: "POST", path: `${path}/force-logout`, confirm: "Sign out everywhere", danger: true,
     submit: (_v, reason) => adminSend("POST", `${path}/force-logout`, {}, reason).then(() => undefined),
   });
+  const resetSecondStep = () => openSlip({
+    title: `Reset the second step for ${u.full_name}`,
+    lede: "For a colleague who lost their phone and their backup codes. Call them first, to be sure it is really them. They are signed out, and set up a new phone after their next sign-in.",
+    diff: () => [["second step", "on", "not set up"]],
+    action: "UPDATE", entity, method: "POST", path: `${path}/second-step/reset`, confirm: "Reset second step", danger: true,
+    submit: (_v, reason) => adminSend("POST", `${path}/second-step/reset`, {}, reason).then(() => undefined),
+  });
   const setActive = (active: boolean) => openSlip({
     title: `${active ? "Reactivate" : "Deactivate"} ${u.full_name}`,
     lede: active ? "They can sign in again with their old password." : "They are signed out and cannot sign in again. Their workspaces and posts stay.",
@@ -74,6 +81,7 @@ export function UserDetailPage() {
             <button className="btn" type="button" onClick={rename}>Rename</button>
             <button className="btn" type="button" onClick={setupLink} disabled={!u.is_active} title={u.is_active ? undefined : "Reactivate the login first"}>Issue setup link</button>
             <button className="btn" type="button" onClick={forceLogout} disabled={u.sessions.length === 0}>Sign out everywhere</button>
+            {u.second_step_since && !isMe && <button className="btn" type="button" onClick={resetSecondStep}>Reset second step</button>}
             {u.is_active
               ? <button className="btn btn--bad" type="button" onClick={() => setActive(false)} disabled={isMe} title={isMe ? "You cannot deactivate yourself" : undefined}>Deactivate</button>
               : <button className="btn btn--primary" type="button" onClick={() => setActive(true)}>Reactivate</button>}
@@ -84,6 +92,7 @@ export function UserDetailPage() {
         <div><dt>Last sign-in</dt><dd className="mono cool">{u.last_login_at ? fmtDateTime(u.last_login_at) : "Never"}</dd></div>
         <div><dt>Created</dt><dd className="mono cool">{fmtDate(u.created_at)}</dd></div>
         <div><dt>Workspaces</dt><dd className="mono">{u.memberships.length}</dd></div>
+        {u.platform_role && <div><dt>Second step</dt><dd className="mono cool">{u.second_step_since ? `On since ${fmtDate(u.second_step_since)}` : "Not set up"}</dd></div>}
         <div><dt>Open sessions</dt><dd className="mono">{u.sessions.length}</dd></div>
       </dl>
       {u.pending_setup_link && (

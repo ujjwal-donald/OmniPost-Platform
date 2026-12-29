@@ -239,6 +239,7 @@ class AdminUserDetail(AdminUser):
     memberships: list[AdminMembership]
     sessions: list[AdminSession]
     pending_setup_link: Optional[PendingSetupLink] = None
+    second_step_since: Optional[datetime] = None   # platform staff: a code from their phone is needed
 
 
 class AdminUserCreate(Reasoned):

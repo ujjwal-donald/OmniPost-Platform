@@ -5,7 +5,7 @@ from dataclasses import dataclass
 
 import pytest
 
-from .conftest import Actor, register, run_job
+from .conftest import make_staff, register, run_job, Actor
 from .test_plan_features import add_member, assert_blocked, set_override
 from .test_publishing import make_account, publish_now
 
@@ -408,7 +408,7 @@ def test_expiry_levels_strict_deadline_and_resend(api, db_exec):
 
 def test_admin_expiry_settings_stay_ordered(api, db_exec):
     admin = register(api, "Platform Owner")
-    db_exec("UPDATE users SET platform_role = 'super_admin' WHERE id = :id", id=admin.user_id)
+    make_staff(db_exec, admin)
     for key, value in (("approval_link_min_expiry_minutes", 15), ("approval_link_default_minutes", 10080),
                        ("approval_link_max_expiry_minutes", 43200)):
         _set_setting(db_exec, key, value)
@@ -486,7 +486,7 @@ def test_removed_contact_releases_posts_and_revokes_links(api):
 def test_admin_role_change_releases_assignment_via_sweep(api, db_exec):
     t = team(api)
     admin = register(api, "Platform Owner")
-    db_exec("UPDATE users SET platform_role = 'super_admin' WHERE id = :id", id=admin.user_id)
+    make_staff(db_exec, admin)
     post_id = draft(api, t.writer, t.brand_id)
     assert submit(api, t.writer, post_id, assign_to_user_id=t.priya.user_id).status_code == 200
 
@@ -544,7 +544,7 @@ def test_public_rate_limit(api, db_exec):
 def test_admin_sees_counts_not_client_details(api, db_exec):
     t = team(api)
     admin = register(api, "Platform Owner")
-    db_exec("UPDATE users SET platform_role = 'super_admin' WHERE id = :id", id=admin.user_id)
+    make_staff(db_exec, admin)
     cid = contact(api, t)
     post_id = draft(api, t.writer, t.brand_id)
     token = token_of(submit(api, t.priya, post_id, assign_to_contact_id=cid).json()["approval_link"]["url"])

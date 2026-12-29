@@ -36,6 +36,9 @@ with engine.begin() as conn:
         "ON CONFLICT (email) DO UPDATE SET password_hash = EXCLUDED.password_hash, "
         "is_active = true, platform_role = 'super_admin'"
     ), {"email": e2e_env.STAFF_EMAIL, "hash": hash_password(e2e_env.STAFF_PASSWORD)})
+    # Its second step is set up by the first staff_code.py; codes of earlier runs go.
+    conn.execute(text("DELETE FROM staff_second_steps WHERE user_id = (SELECT id FROM users WHERE email = :email)"),
+                 {"email": e2e_env.STAFF_EMAIL})
 engine.dispose()
 
 import uvicorn  # noqa: E402

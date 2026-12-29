@@ -10,7 +10,7 @@ import pytest
 
 from app.services import email as mailer
 
-from .conftest import Actor, register
+from .conftest import make_staff, register, Actor
 from .test_client_approvals import API, _set_setting
 from .test_email import _send, _to, empty_outbox  # noqa: F401 (autouse fixture)
 from .test_plan_features import add_member, assert_blocked, set_override
@@ -311,7 +311,7 @@ def test_pressing_join_again_after_a_lost_answer_finishes_and_changes_nothing(ap
     assert len([n for n in notes(api, owner, owner.workspace_id) if n["type"] == "invitation_accepted"]) == 1
     assert accept(api, token, mallory).status_code == 409
     # Not for someone who was taken out of the team since.
-    db_exec("UPDATE users SET platform_role = 'super_admin' WHERE id = :u", u=staff.user_id)
+    make_staff(db_exec, staff)
     api.delete(f"{API}/admin/workspaces/{owner.workspace_id}/members/{anita.user_id}", params={"reason": "left"},
                headers=staff.headers)
     assert accept(api, token, anita).status_code == 409
@@ -409,7 +409,7 @@ def test_a_manager_invitation_needs_an_inviter_who_is_still_the_owner(api, team,
 def test_the_same_answer_for_every_kind_of_address(api, db_exec):
     owner = register(api)
     plain, staff, inactive = register(api), register(api), register(api)
-    db_exec("UPDATE users SET platform_role = 'super_admin' WHERE id = :u", u=staff.user_id)
+    make_staff(db_exec, staff)
     db_exec("UPDATE users SET is_active = false WHERE id = :u", u=inactive.user_id)
     answers = set()
     for email in (new_email(), plain.email, staff.email, inactive.email, plain.email.upper()):
@@ -425,7 +425,7 @@ def test_staff_and_deactivated_logins_can_never_join(api, db_exec):
     owner, staff, inactive = register(api), register(api), register(api)
     _, staff_token = invited(api, owner, staff.email)
     _, inactive_token = invited(api, owner, inactive.email)
-    db_exec("UPDATE users SET platform_role = 'super_admin' WHERE id = :u", u=staff.user_id)
+    make_staff(db_exec, staff)
     db_exec("UPDATE users SET is_active = false WHERE id = :u", u=inactive.user_id)
     assert accept(api, staff_token, staff).status_code == 404
     assert accept(api, inactive_token, inactive).status_code == 401
@@ -583,7 +583,7 @@ def test_already_a_member(api, team):
 @pytest.mark.parametrize("added_by", ["owner", "staff", "invitation"])
 def test_an_unused_link_never_lets_a_removed_person_back_in(api, db_exec, added_by):
     owner, late, staff = register(api), register(api), register(api)
-    db_exec("UPDATE users SET platform_role = 'super_admin' WHERE id = :u", u=staff.user_id)
+    make_staff(db_exec, staff)
     _, token = invited(api, owner, late.email)
     url = f"{API}/admin/workspaces/{owner.workspace_id}/members"
     if added_by == "owner":
@@ -603,7 +603,7 @@ def test_an_unused_link_never_lets_a_removed_person_back_in(api, db_exec, added_
 
 def test_removing_someone_voids_an_invitation_made_while_they_were_a_member(api, db_exec):
     owner, late, staff = register(api), register(api), register(api)
-    db_exec("UPDATE users SET platform_role = 'super_admin' WHERE id = :u", u=staff.user_id)
+    make_staff(db_exec, staff)
     assert add_member(api, owner, late).status_code == 200
     db_exec("INSERT INTO workspace_invitations (id, workspace_id, email, role, token_hash, invited_by_user_id, expires_at) "
             "VALUES (gen_random_uuid(), :w, :e, 'member', :h, :o, now() + interval '1 day')",
@@ -615,7 +615,7 @@ def test_removing_someone_voids_an_invitation_made_while_they_were_a_member(api,
 
 def test_staff_can_switch_the_old_way_of_adding_off(api, db_exec):
     owner, late, staff = register(api), register(api), register(api)
-    db_exec("UPDATE users SET platform_role = 'super_admin' WHERE id = :u", u=staff.user_id)
+    make_staff(db_exec, staff)
     # The API creates this row when it starts; the test app skips that.
     db_exec("INSERT INTO platform_settings (key, value, value_type, description) "
             "VALUES ('allow_direct_member_add', 'true', 'boolean', '') ON CONFLICT (key) DO NOTHING")
@@ -722,7 +722,7 @@ def test_staff_see_waiting_invitations_but_never_the_secret(api, db_exec, databa
     email, token = invited(api, owner)
     url = f"{API}/admin/workspaces/{owner.workspace_id}/invitations"
     assert api.get(url, headers=owner.headers).status_code == 404
-    db_exec("UPDATE users SET platform_role = 'super_admin' WHERE id = :u", u=staff.user_id)
+    make_staff(db_exec, staff)
     r = api.get(url, headers=staff.headers)
     assert r.status_code == 200, r.text
     assert [(i["email"], i["role"], i["invited_by"]) for i in r.json()] == [(email, "member", "Priya Sharma")]
@@ -750,7 +750,7 @@ def test_the_database_itself_refuses_an_owner_invitation(api, db_exec):
 # ── Signing out at once ────────────────────────────────────────────────
 def test_sign_out_everywhere_is_immediate_and_signing_in_again_works(api, db_exec):
     person, staff = register(api), register(api)
-    db_exec("UPDATE users SET platform_role = 'super_admin' WHERE id = :u", u=staff.user_id)
+    make_staff(db_exec, staff)
     r = api.post(f"{API}/admin/users/{person.user_id}/force-logout", json={"reason": "lost phone"},
                  headers=staff.headers)
     assert r.status_code == 200, r.text
@@ -780,7 +780,7 @@ def test_a_password_link_staff_created_does_not_verify_the_address(api, db_exec,
     person, staff = register(api), register(api)
     if signed_in_before:
         assert api.post(f"{API}/auth/login", json={"email": person.email, "password": "password123"}).status_code == 200
-    db_exec("UPDATE users SET platform_role = 'super_admin' WHERE id = :u", u=staff.user_id)
+    make_staff(db_exec, staff)
     r = api.post(f"{API}/admin/users/{person.user_id}/setup-link", json={"reason": "forgot"}, headers=staff.headers)
     token = r.json()["setup_link"].split("#")[1]
     assert api.post(f"{API}/auth/set-password", json={"token": token, "password": PW}).status_code == 200

@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Request, status
-from sqlalchemy import func, insert, or_, select, update
+from sqlalchemy import delete, func, insert, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.admin.common import (
@@ -21,7 +21,7 @@ from app.api.v1.admin.common import (
 from app.core.dependencies import require_super_admin
 from app.db.session import get_admin_db
 from app.models import (
-    AuditAction, RefreshToken, SetupTokenPurpose, User, UserSetupToken,
+    AuditAction, RefreshToken, SetupTokenPurpose, StaffSecondStep, User, UserSetupToken,
     Workspace, WorkspaceMember, WorkspaceRole,
 )
 from app.schemas.admin import (
@@ -165,6 +165,8 @@ async def get_user(user_id: UUID, db: AsyncSession = Depends(get_admin_db)):
                                created_at=s.created_at, expires_at=s.expires_at) for s in sessions.all()],
         pending_setup_link=PendingSetupLink(purpose=link.purpose.value, expires_at=link.expires_at,
                                             created_at=link.created_at) if link else None,
+        second_step_since=await db.scalar(
+            select(StaffSecondStep.enabled_at).where(StaffSecondStep.user_id == user_id)),
     )
 
 
@@ -230,6 +232,29 @@ async def force_logout(user_id: UUID, req: Reasoned, request: Request,
                 reason=req.reason, changes={"after": {"sessions_ended": ended}})
     await db.commit()
     return ForceLogoutResponse(sessions_ended=ended)
+
+
+@router.post("/{user_id}/second-step/reset", response_model=AdminUserDetail)
+async def reset_second_step(user_id: UUID, req: Reasoned, request: Request,
+                            db: AsyncSession = Depends(get_admin_db),
+                            admin: User = Depends(require_super_admin)):
+    """For a colleague who lost their phone and their backup codes: they set up
+    a new phone after their next sign-in. Your own is changed on your profile,
+    which needs a code; the last resort is `python -m app.cli reset-second-step`."""
+    await user_or_404(db, user_id)
+    if user_id == admin.id:
+        raise bad_request("Change your own phone on your profile page.")
+    # The person's row first, as in force_logout: every session ends with it.
+    await db.execute(update(User).where(User.id == user_id)
+                     .values(sessions_valid_after=datetime.now(timezone.utc)))
+    if not (await db.execute(delete(StaffSecondStep).where(StaffSecondStep.user_id == user_id))).rowcount:
+        raise bad_request("This login has no second step set up.")
+    ended = await _end_sessions(db, user_id)
+    admin_audit(db, admin, request, action=AuditAction.UPDATE, entity_type="User", entity_id=user_id,
+                reason=req.reason, changes={"before": {"second_step": "on"},
+                                            "after": {"second_step": "removed", "sessions_ended": ended}})
+    await db.commit()
+    return await get_user(user_id, db)
 
 
 @router.put("/{user_id}/platform-role", response_model=AdminUserDetail)

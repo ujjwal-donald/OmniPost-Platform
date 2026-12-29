@@ -1,7 +1,7 @@
 import uuid
 
-from sqlalchemy import Boolean, Column, DateTime, ForeignKey, String, Text, func
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy import BigInteger, Boolean, Column, DateTime, ForeignKey, String, Text, func
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import relationship
 
 from app.db.base import Base
@@ -59,9 +59,25 @@ class RefreshToken(Base):
     token_hash = Column(String(64), unique=True, nullable=False, index=True)
     expires_at = Column(DateTime(timezone=True), nullable=False)
     is_revoked = Column(Boolean, nullable=False, server_default="false")
+    # Platform staff: this session gave a code from the phone (0022).
+    second_step = Column(Boolean, nullable=False, server_default="false", default=False)
     # Session metadata for a future "active sessions" view
     ip_address = Column(String(45), nullable=True)
     user_agent = Column(Text, nullable=True)
     created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
 
     user = relationship("User", back_populates="refresh_tokens")
+
+
+class StaffSecondStep(Base):
+    """The phone and the backup codes of one platform staff login (0022).
+    On only when `enabled_at` is set. See app/services/second_step.py."""
+    __tablename__ = "staff_second_steps"
+
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    secret_encrypted = Column(Text, nullable=True)
+    pending_secret_encrypted = Column(Text, nullable=True)   # shown as a QR code, no code given yet
+    enabled_at = Column(DateTime(timezone=True), nullable=True)
+    last_counter = Column(BigInteger, nullable=False, server_default="0", default=0)
+    backup_code_hashes = Column(JSONB, nullable=False, server_default="[]", default=list)
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())

@@ -229,8 +229,9 @@ export async function apiBlob(path: string, opts: RequestOptions = {}): Promise<
 
 // ── Auth endpoints ─────────────────────────────────────────────────────
 export const authApi = {
-  login: (email: string, password: string) =>
-    api<Schemas["AuthResponse"]>("/auth/login", { method: "POST", body: { email, password }, noRefresh: true }),
+  /** Platform staff: refused with code "second_step" until `code` is right too. */
+  login: (email: string, password: string, code?: string) =>
+    api<Schemas["AuthResponse"]>("/auth/login", { method: "POST", body: { email, password, code: code || null }, noRefresh: true }),
   register: (full_name: string, email: string, password: string, accept_terms: boolean) =>
     api<Schemas["AuthResponse"]>("/auth/register", {
       method: "POST",

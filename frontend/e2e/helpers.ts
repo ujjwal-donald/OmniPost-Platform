@@ -3,7 +3,7 @@ import path from "node:path";
 
 import { expect, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 
-import { E2E_DIR, PYTHON } from "./paths";
+import { E2E_DIR, PYTHON, STAFF } from "./paths";
 
 export type Account = { email: string; password: string; token: string; workspaceId: string };
 
@@ -49,8 +49,13 @@ export async function signIn(page: Page, a: { email: string; password: string },
   await page.getByLabel("Email").fill(a.email);
   await page.getByLabel("Password", { exact: true }).fill(a.password);
   const landed = page.getByRole("heading", { name: landsOn }).first();
+  const code = a.email === STAFF.email ? staffCode(a.email) : null;
   const refused = page.getByRole("alert");
   await page.getByRole("button", { name: "Sign in" }).click();
+  if (code) {
+    await page.getByLabel("6-digit code").fill(code);
+    await page.getByRole("button", { name: "Sign in" }).click();
+  }
   // Safari's engine sometimes drops a click while the page is still settling:
   // if neither the next screen nor an error appears, press the button again.
   try {
@@ -64,6 +69,16 @@ export async function signIn(page: Page, a: { email: string; password: string },
   // Let the first screen finish loading: leaving it mid-request makes Safari
   // report the cancelled request as a script error.
   await page.waitForLoadState("networkidle");
+}
+
+/** A one-time code for a staff login (its second step is set up if it wasn't yet). */
+export function staffCode(email: string): string {
+  return execFileSync(PYTHON, [path.join(E2E_DIR, "staff_code.py"), email], { encoding: "utf-8" });
+}
+
+/** Make a login platform staff, without a phone yet. */
+export function makeStaff(email: string): void {
+  execFileSync(PYTHON, [path.join(E2E_DIR, "staff_code.py"), email, "--promote"]);
 }
 
 /** The newest queued email of one kind, read from the test database (no mail provider needed). */

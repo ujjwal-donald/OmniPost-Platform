@@ -105,6 +105,16 @@ def register(api, name: str = "Owner") -> Actor:
     return Actor(headers=headers, user_id=body["user"]["id"], email=email, workspace_id=ws)
 
 
+def make_staff(db_exec, actor: Actor) -> Actor:
+    """Platform staff, in a session that passed the second step. The step itself
+    is tested in test_second_step.py."""
+    from app.core.security import create_access_token
+
+    db_exec("UPDATE users SET platform_role = 'super_admin' WHERE id = :id", id=actor.user_id)
+    actor.headers["Authorization"] = f"Bearer {create_access_token(actor.user_id, second_step=True)}"
+    return actor
+
+
 def run_job(job_id: str) -> dict:
     """Execute one publish job in-process, exactly as the Celery worker would."""
     from app.workers.tasks.publish import publish_post_task

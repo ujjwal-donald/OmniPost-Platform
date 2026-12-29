@@ -9,7 +9,7 @@ import pytest
 
 from app.config import settings
 
-from .conftest import register, run_job
+from .conftest import make_staff, register, run_job
 from .test_audit_p0 import _png
 from .test_client_approvals import API, contact, decide, draft, notes, submit, team, token_of, view
 from .test_publishing import make_account, post_status, publish_now
@@ -158,7 +158,7 @@ def test_disconnecting_throws_the_keys_away(api, db_exec):
 
 def test_a_formula_in_a_workspace_name_is_plain_text_in_the_export(api, db_exec):
     owner, staff = register(api), register(api)
-    db_exec("UPDATE users SET platform_role = 'super_admin' WHERE id = :u", u=staff.user_id)
+    make_staff(db_exec, staff)
     api.patch(f"{API}/workspaces/{owner.workspace_id}", json={"name": '=HYPERLINK("http://evil")'}, headers=owner.headers)
     text = api.get(f"{API}/admin/usage", params={"format": "csv"}, headers=staff.headers).text
     assert "'=HYPERLINK" in text and ',"=HYPERLINK' not in text and ",=HYPERLINK" not in text

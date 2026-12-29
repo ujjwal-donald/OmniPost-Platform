@@ -10,6 +10,7 @@ import { ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 
 import { AuthLayout } from "./AuthLayout";
+import { CodeField } from "./CodeField";
 
 export function LoginPage() {
   const { login } = useAuth();
@@ -21,6 +22,9 @@ export function LoginPage() {
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  // Platform staff: the password was right, now the code from their phone.
+  const [askCode, setAskCode] = useState(false);
+  const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -29,7 +33,7 @@ export function LoginPage() {
     setError(null);
     setBusy(true);
     try {
-      const user = await login(email.trim(), password);
+      const user = await login(email.trim(), password, askCode ? code : undefined);
       const isStaff = user.platform_role === "super_admin";
       if (toStaff && !isStaff) {
         toast.error("This login is not platform staff, so it cannot open the staff console. You are in your workspace instead.");
@@ -39,10 +43,49 @@ export function LoginPage() {
       // Staff land in their console unless they were heading somewhere else.
       navigate(isStaff && from === "/" ? "/admin" : from, { replace: true });
     } catch (err) {
+      if (err instanceof ApiError && err.code === "second_step" && !askCode) {
+        setAskCode(true); // not a mistake: just the next question
+        return;
+      }
+      setCode("");
       setError(err instanceof ApiError ? err.message : "Sign-in failed. Please try again.");
     } finally {
       setBusy(false);
     }
+  }
+
+  if (askCode) {
+    return (
+      <AuthLayout>
+        <h2 className="text-2xl font-semibold">Enter your code</h2>
+        <p className="text-muted-foreground">Your password is right. Staff logins need one more step.</p>
+        <form className="flex flex-col gap-4" onSubmit={onSubmit} noValidate>
+          {error && (
+            <Alert variant="destructive" role="alert">
+              <AlertDescription>{error}</AlertDescription>
+            </Alert>
+          )}
+          <CodeField id="code" value={code} onChange={setCode} />
+          <Button type="submit" size="lg" className="mt-1 h-12 text-[15px]" disabled={busy || code.trim().length < 6} loading={busy}>
+            Sign in
+          </Button>
+        </form>
+        <Button
+          type="button"
+          variant="ghost"
+          className="self-start"
+          onClick={() => {
+            setAskCode(false);
+            setCode("");
+            setPassword("");
+            setError(null);
+          }}
+        >
+          Back
+        </Button>
+        <p className="mt-auto text-xs text-muted-foreground">Lost your phone and your backup codes? Ask another super admin to reset your second step.</p>
+      </AuthLayout>
+    );
   }
 
   return (

@@ -50,6 +50,13 @@ Then:
    ```sh
    docker compose -f docker-compose.prod.yml exec api python -m app.cli grant-super-admin you@example.com
    ```
+   The first time you open the staff console it asks you to set up the second step: a code from an
+   authenticator app on your phone. Save the backup codes it shows. If a super admin loses both the
+   phone and the codes, another one can reset it (Logins, open the person, **Reset second step**); if
+   there is nobody else, do it here:
+   ```sh
+   docker compose -f docker-compose.prod.yml exec api python -m app.cli reset-second-step you@example.com
+   ```
 3. In the Meta developer console, set the OAuth redirect URI to
    `https://<DOMAIN>/api/v1/social/callback/facebook`, the Privacy Policy URL to
    `https://<SITE_DOMAIN>/privacy`, the Terms URL to `https://<SITE_DOMAIN>/terms` and the

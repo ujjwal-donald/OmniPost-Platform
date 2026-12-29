@@ -8,7 +8,7 @@ import pytest
 
 from app.core.features import FEATURES
 
-from .conftest import Actor, register, run_job
+from .conftest import make_staff, register, run_job, Actor
 from .test_plan_features import assert_blocked, features_of, new_brand, new_post, set_plan
 from .test_publishing import approved_post, make_account, post_status, publish_now
 
@@ -21,7 +21,7 @@ WHY = {"reason": "integration test"}
 @pytest.fixture()
 def admin(api, db_exec) -> Actor:
     actor = register(api, "Platform Owner")
-    db_exec("UPDATE users SET platform_role = 'super_admin' WHERE id = :id", id=actor.user_id)
+    make_staff(db_exec, actor)
     return actor
 
 
@@ -81,7 +81,7 @@ def test_first_super_admin_comes_from_the_command_line(api):
     user = register(api)
     assert api.get(f"{ADMIN}/overview", headers=user.headers).status_code == 404
     assert main(["grant-super-admin", user.email.upper()]) == 0
-    assert api.get(f"{ADMIN}/overview", headers=user.headers).status_code == 200
+    assert api.get(f"{ADMIN}/overview", headers=user.headers).status_code == 403   # staff now, but the second step comes first
     assert main(["grant-super-admin", "nobody@example.com"]) == 1
 
 
@@ -357,7 +357,7 @@ def test_platform_staff_are_managed_in_the_panel(api, admin):
 
     r = api.put(url, json={"platform_role": "super_admin", **WHY}, headers=admin.headers)
     assert r.status_code == 200 and r.json()["platform_role"] == "super_admin"
-    assert api.get(f"{ADMIN}/overview", headers=colleague.headers).status_code == 200
+    assert api.get(f"{ADMIN}/overview", headers=colleague.headers).status_code == 403   # needs a phone first
 
     # Nobody changes their own role, so one super admin always remains.
     own = api.put(f"{ADMIN}/users/{admin.user_id}/platform-role",

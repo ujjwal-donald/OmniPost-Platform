@@ -62,7 +62,7 @@ async def verify_password_async(password: str, password_hash: str | None) -> boo
 
 
 # ── JWT access tokens (short-lived, held in memory by the SPA) ────────
-def create_access_token(subject: str, expires_delta: Optional[timedelta] = None) -> str:
+def create_access_token(subject: str, expires_delta: Optional[timedelta] = None, *, second_step: bool = False) -> str:
     now = datetime.now(timezone.utc)
     payload: dict[str, Any] = {
         "sub": str(subject),
@@ -75,6 +75,8 @@ def create_access_token(subject: str, expires_delta: Optional[timedelta] = None)
         "iss": settings.JWT_ISSUER,
         "aud": settings.JWT_AUDIENCE,
     }
+    if second_step:   # platform staff who also gave a code from their phone
+        payload["second_step"] = True
     return jwt.encode(payload, settings.SECRET_KEY, algorithm=settings.JWT_ALGORITHM)
 
 

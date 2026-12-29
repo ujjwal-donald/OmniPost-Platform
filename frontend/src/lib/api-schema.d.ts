@@ -201,6 +201,85 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/second-step": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Second Step Status */
+        get: operations["second_step_status_api_v1_auth_second_step_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/second-step/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Second Step Setup
+         * @description A key for the phone app. Nothing changes until its first code is given
+         *     to /second-step/enable. Replacing a phone needs a code from the old one
+         *     (or a backup code), so a stolen session can't move it to another phone.
+         */
+        post: operations["second_step_setup_api_v1_auth_second_step_setup_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/second-step/enable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Second Step Enable
+         * @description The first code from the new phone turns it on. Every other session ends.
+         */
+        post: operations["second_step_enable_api_v1_auth_second_step_enable_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/second-step/backup-codes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Renew Backup Codes
+         * @description Ten new backup codes; the old ones stop working.
+         */
+        post: operations["renew_backup_codes_api_v1_auth_second_step_backup_codes_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/start": {
         parameters: {
             query?: never;
@@ -2045,6 +2124,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/users/{user_id}/second-step/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reset Second Step
+         * @description For a colleague who lost their phone and their backup codes: they set up
+         *     a new phone after their next sign-in. Your own is changed on your profile,
+         *     which needs a code; the last resort is `python -m app.cli reset-second-step`.
+         */
+        post: operations["reset_second_step_api_v1_admin_users__user_id__second_step_reset_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/users/{user_id}/platform-role": {
         parameters: {
             query?: never;
@@ -3146,6 +3247,8 @@ export interface components {
             /** Sessions */
             sessions: components["schemas"]["AdminSession"][];
             pending_setup_link?: components["schemas"]["PendingSetupLink"] | null;
+            /** Second Step Since */
+            second_step_since?: string | null;
         };
         /** AdminUserList */
         AdminUserList: {
@@ -3557,6 +3660,11 @@ export interface components {
              * @default bearer
              */
             token_type: string;
+        };
+        /** BackupCodes */
+        BackupCodes: {
+            /** Backup Codes */
+            backup_codes: string[];
         };
         /** Body_meta_data_deletion_api_v1_webhooks_meta_data_deletion_post */
         Body_meta_data_deletion_api_v1_webhooks_meta_data_deletion_post: {
@@ -4233,6 +4341,8 @@ export interface components {
             email: string;
             /** Password */
             password: string;
+            /** Code */
+            code?: string | null;
         };
         /** ManagerOption */
         ManagerOption: {
@@ -5029,6 +5139,56 @@ export interface components {
             scheduled_at?: string | null;
             /** Jobs */
             jobs: components["schemas"]["JobResponse"][];
+        };
+        /** SecondStepCode */
+        SecondStepCode: {
+            /** Code */
+            code: string;
+        };
+        /**
+         * SecondStepEnabled
+         * @description Every other device is signed out; this one carries on.
+         */
+        SecondStepEnabled: {
+            /** Backup Codes */
+            backup_codes: string[];
+            user: components["schemas"]["UserResponse"];
+            /** Access Token */
+            access_token: string;
+            /**
+             * Token Type
+             * @default bearer
+             */
+            token_type: string;
+        };
+        /** SecondStepSetup */
+        SecondStepSetup: {
+            /** Secret */
+            secret: string;
+            /** Otpauth Url */
+            otpauth_url: string;
+        };
+        /** SecondStepSetupRequest */
+        SecondStepSetupRequest: {
+            /** Password */
+            password: string;
+            /** Code */
+            code?: string | null;
+        };
+        /**
+         * SecondStepStatus
+         * @description GET /auth/second-step (platform staff).
+         */
+        SecondStepStatus: {
+            /** Enabled At */
+            enabled_at?: string | null;
+            /** Passed */
+            passed: boolean;
+            /**
+             * Backup Codes Left
+             * @default 0
+             */
+            backup_codes_left: number;
         };
         /** SetPasswordRequest */
         SetPasswordRequest: {
@@ -5841,6 +6001,125 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AuthResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    second_step_status_api_v1_auth_second_step_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecondStepStatus"];
+                };
+            };
+        };
+    };
+    second_step_setup_api_v1_auth_second_step_setup_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SecondStepSetupRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecondStepSetup"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    second_step_enable_api_v1_auth_second_step_enable_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SecondStepCode"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecondStepEnabled"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    renew_backup_codes_api_v1_auth_second_step_backup_codes_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SecondStepCode"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupCodes"];
                 };
             };
             /** @description Validation Error */
@@ -9733,6 +10012,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ForceLogoutResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reset_second_step_api_v1_admin_users__user_id__second_step_reset_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Reasoned"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUserDetail"];
                 };
             };
             /** @description Validation Error */

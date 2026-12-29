@@ -7,7 +7,7 @@
  * (platform staff, or someone taken out of their only team).
  */
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState, type FormEvent } from "react";
+import { lazy, Suspense, useState, type FormEvent } from "react";
 import { Link } from "react-router";
 import { toast } from "sonner";
 
@@ -20,6 +20,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+
+// Staff only: customers never download it.
+const SecondStepSettings = lazy(() => import("@/pages/auth/SecondStep").then((m) => ({ default: m.SecondStepSettings })));
 
 const message = (e: unknown) => (e instanceof ApiError ? e.message : "That did not go through. Try again in a minute.");
 
@@ -43,6 +46,14 @@ export function ProfilePage({ standalone = false }: { standalone?: boolean }) {
       </div>
       <Details />
       <Password />
+      {staff && (
+        <Tile aria-labelledby="second-step-h" className="md:col-span-6">
+          <TileTitle id="second-step-h">Second step</TileTitle>
+          <Suspense fallback={<p className="m-0 text-muted-foreground">Loading…</p>}>
+            <SecondStepSettings />
+          </Suspense>
+        </Tile>
+      )}
     </BentoGrid>
   );
 }

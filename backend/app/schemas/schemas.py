@@ -186,6 +186,33 @@ class ChangePasswordRequest(BaseModel):
 class LoginRequest(BaseModel):
     email: EmailStr
     password: str
+    # Platform staff only: from the phone app, or a backup code. Asked for with code "second_step".
+    code: Optional[str] = Field(None, max_length=40)
+
+
+class SecondStepStatus(BaseModel):
+    """GET /auth/second-step (platform staff)."""
+    enabled_at: Optional[datetime] = None    # None = not set up yet
+    passed: bool                             # this session gave a code
+    backup_codes_left: int = 0
+
+
+class SecondStepSetupRequest(BaseModel):
+    password: str = Field(..., min_length=1, max_length=1000)
+    code: Optional[str] = Field(None, max_length=40)   # needed to replace a phone already set up
+
+
+class SecondStepSetup(BaseModel):
+    secret: str          # to type in when the QR code can't be scanned
+    otpauth_url: str     # what the QR code holds
+
+
+class SecondStepCode(BaseModel):
+    code: str = Field(..., min_length=1, max_length=40)
+
+
+class BackupCodes(BaseModel):
+    backup_codes: list[str]   # shown once
 
 
 class ForgotPasswordRequest(BaseModel):
@@ -236,6 +263,10 @@ class AuthResponse(BaseModel):
     user: UserResponse
     access_token: str
     token_type: str = "bearer"
+
+
+class SecondStepEnabled(AuthResponse, BackupCodes):
+    """Every other device is signed out; this one carries on."""
 
 
 class AccessTokenResponse(BaseModel):
