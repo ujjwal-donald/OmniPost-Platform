@@ -26,6 +26,7 @@ from app.schemas.approvals import (
 )
 from app.services import approvals as reviewers
 from app.services import certificates
+from app.services import client_memory
 from app.services.approval_links import LinkProblem, check_usable, resolve_public_link, utcnow
 from app.services.audit import record_audit_event
 from app.services.publishing.factory import get_adapter, published_text
@@ -153,6 +154,8 @@ async def decide(req: PublicDecideRequest, request: Request, response: Response,
         await db.flush()   # the certificate needs the row's id and time
         certificate_id = (await certificates.issue(db, post=post, brand=brand, workspace=workspace,
                                                    approval=log, link=link)).public_id
+    else:
+        await client_memory.keep_wording(db, log, post)
     record_audit_event(
         db, action=AuditAction.APPROVE if approve else AuditAction.REJECT, entity_type="Post",
         entity_id=post.id, workspace_id=workspace.id, user_id=None, user_email="",

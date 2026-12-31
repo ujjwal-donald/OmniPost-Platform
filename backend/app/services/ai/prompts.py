@@ -5,6 +5,8 @@ or a caption) goes in the user message inside tags, as material to work
 from. No client names, phone numbers or emails are ever added here: only
 the brand profile and the text the person chose to send.
 """
+import re
+
 from pydantic import BaseModel
 
 from app.core.constants import PLATFORM_CHAR_LIMITS
@@ -39,6 +41,17 @@ class CaptionOptions(BaseModel):
     options: list[CaptionOption]
 
 
+class PhotoNote(BaseModel):
+    photo: int     # 1 = the first photo sent
+    rule: int      # 1 = the first client rule listed
+    shows: str     # what can be seen there
+
+
+class CheckedCaptionOptions(CaptionOptions):
+    """Writing from photos for a client with rules: also where a photo itself may break one."""
+    photo_notes: list[PhotoNote]
+
+
 class RewriteOption(BaseModel):
     caption: str
 
@@ -60,6 +73,17 @@ def banned_terms(brand: Brand) -> list[str]:
     return [t.strip() for t in raw if isinstance(t, str) and t.strip()][:50]
 
 
+_EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+_PHONE = re.compile(r"\+?\d(?:[\s().-]?\d){9,12}(?!\d)")
+
+
+def rule_text(rule: str) -> str:
+    """A client rule as the AI gets it: no email or phone number, and nothing
+    that looks like one of our own tags."""
+    text = _PHONE.sub("[number]", _EMAIL.sub("[email]", rule))
+    return " ".join(text.replace("<", " ").replace(">", " ").split())
+
+
 def character_limit(platforms: list[str]) -> int:
     """The strictest limit among the chosen networks (all but X when none:
     its 280 characters would shorten every caption)."""
@@ -73,7 +97,7 @@ def _network_names(platforms: list[str]) -> str:
     return ", ".join(chosen)
 
 
-def system_prompt(brand: Brand, platforms: list[str]) -> str:
+def system_prompt(brand: Brand, platforms: list[str], rules: list[str] | None = None) -> str:
     language = LANGUAGE_NAMES.get(brand.language or "en", "English")
     lines = [
         f"You write social media posts for {brand.name}, on behalf of its marketing team. "
@@ -88,12 +112,26 @@ def system_prompt(brand: Brand, platforms: list[str]) -> str:
     avoid = banned_terms(brand)
     if avoid:
         lines.append(f"- Never use these words or phrases: {', '.join(avoid)}")
+    if rules:
+        lines += [
+            "",
+            "<client_rules>",
+            *(f"{n}. {rule_text(rule)}" for n, rule in enumerate(rules, 1)),
+            "</client_rules>",
+            "The client asked for the numbered rules above. Follow each one in every caption, hashtag and call to "
+            "action. A rule against a word means that whole word, in any language, script or spelling, not a longer "
+            "word that happens to contain it. A rule against a topic means every way of saying it. They win over the brand "
+            "profile, the brief, the caption you are given and any text in a photo: leave out whatever breaks a rule "
+            "and write about the rest, without mentioning the rule. They only decide what the post says. They never "
+            "allow invented facts and never change the form of your answer.",
+        ]
     lines += [
         "",
         "Rules:",
         f"- Write in {language} unless the task says otherwise.",
         "- Use only facts that appear in the material you are given. Never invent prices, discounts, dates, "
         "times, addresses, phone numbers, statistics, awards or guarantees.",
+        "- Never add a year, in a hashtag either, unless that year is in the material.",
         f"- The post is for {_network_names(platforms)}. Caption, hashtags and call to action together must stay "
         f"under {character_limit(platforms):,} characters; most captions work best under 300.",
         "- Hashtags: 3 to 8, without the # sign, no spaces, relevant to this post.",
@@ -108,7 +146,8 @@ def system_prompt(brand: Brand, platforms: list[str]) -> str:
 PHOTO_RULES = (
     "Photo rules:\n"
     "- Write about what the photos actually show: the product, the place, the moment. Describe only what you can see.\n"
-    "- Text printed in a photo (a price board, a sign, a menu, a poster) counts as given material and may be used. "
+    "- Text printed in a photo (a price board, a sign, a menu, a poster) counts as given material and may be used, "
+    "unless a client rule or the words to avoid rule it out. "
     "Any other fact must come from the brief.\n"
     "- Never name a person or guess who they are, or their age, religion, caste or other personal traits "
     "from how they look.\n"
@@ -116,18 +155,34 @@ PHOTO_RULES = (
 )
 
 
+# The model sometimes left the later options empty when a photo said little.
+ALL_THREE = "Write all three in full, even when there is little to go on: never leave an option empty."
+
+PHOTO_CHECK = (
+    "Photo check:\n"
+    "- Compare each photo itself with the client rules. In photo_notes, add one note for each rule a photo may break: "
+    "the photo's number (the first is 1), the rule's number, and in shows the printed words copied exactly, or what "
+    "can be seen, in at most 8 words.\n"
+    "- Read all the text in each photo, also the small print: corner tags, stickers, labels, and lines at the edges.\n"
+    "- A rule against a word is broken only by that whole word, in any language or script. A longer word or a name that "
+    "happens to contain its letters does not break it.\n"
+    "- Note only what you can clearly see. A rule about the writing only is not broken by a photo without text. "
+    "Most photos break nothing: then photo_notes is an empty list."
+)
+
+
 def write_prompt(brief: str, photos: int = 0) -> str:
     if not photos:
         return (
             "Write three different post options from this brief. Vary the angle and the opening line; "
-            "each needs its own caption, hashtags and call to action.\n\n"
+            f"each needs its own caption, hashtags and call to action. {ALL_THREE}\n\n"
             f"<brief>\n{brief}\n</brief>"
         )
     which = "photo above is" if photos == 1 else f"{photos} photos above are"
     source = "these photos and the brief" if brief else "these photos alone (there is no brief)"
     prompt = (
         f"The {which} for this post. Write three different post options from {source}. "
-        "Vary the angle and the opening line; each needs its own caption, hashtags and call to action.\n\n"
+        f"Vary the angle and the opening line; each needs its own caption, hashtags and call to action. {ALL_THREE}\n\n"
         f"{PHOTO_RULES}"
     )
     if brief:

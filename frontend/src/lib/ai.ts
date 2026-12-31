@@ -1,7 +1,12 @@
 /** Shared by the AI writing dialogs and Post Studio (pages/posts/AIDialogs.tsx). */
 
+import type { Schemas } from "./api";
+
 /** What the editor receives when someone picks an AI option. */
 export type AIUse = { generationId: string; caption?: string; hashtags?: string[]; cta?: string | null };
+
+/** Something the AI saw in one of the post's photos that may break a client's rule. */
+export type PhotoWarning = Schemas["AIPhotoWarning"];
 
 export type RewriteStyle = "shorter" | "friendlier" | "more_formal" | "brand_language";
 

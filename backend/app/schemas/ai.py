@@ -95,12 +95,21 @@ class AIOption(BaseModel):
     problems: list[str] = []
 
 
+class AIPhotoWarning(BaseModel):
+    """Something in a photo may break one of the client's rules. A person decides."""
+    media_id: UUID
+    rule: str
+    shows: str
+
+
 class AIResponse(BaseModel):
     # Send this back with the post when you save the text into it
     # (`ai_generation_ids`): that is what marks the post AI-assisted.
     generation_id: UUID
     model: str
     options: list[AIOption]
+    rules_followed: int = 0     # how many of the client's rules the AI was given
+    photo_warnings: list[AIPhotoWarning] = []
 
 
 class AIAllowance(BaseModel):

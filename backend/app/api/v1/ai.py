@@ -17,7 +17,7 @@ from app.core.dependencies import (
 from app.db.session import get_db
 from app.models import AuditAction, User, WorkspaceMember, WorkspaceRole
 from app.schemas.ai import (
-    AIAllowance, AIHashtagsRequest, AIOption, AIPeopleUsage, AIPersonalLimit, AIPersonUsage, AIResponse,
+    AIAllowance, AIHashtagsRequest, AIOption, AIPeopleUsage, AIPersonalLimit, AIPersonUsage, AIPhotoWarning, AIResponse,
     AIRewriteRequest, AIWriteRequest,
 )
 from app.schemas.schemas import MessageResponse
@@ -33,6 +33,9 @@ def _response(outcome: captions.Outcome) -> AIResponse:
         generation_id=outcome.generation_id, model=outcome.model,
         options=[AIOption(caption=o.caption, hashtags=o.hashtags, cta=o.cta, problems=o.problems)
                  for o in outcome.options],
+        rules_followed=outcome.rules_followed,
+        photo_warnings=[AIPhotoWarning(media_id=w.media_id, rule=w.rule, shows=w.shows)
+                        for w in outcome.photo_warnings],
     )
 
 

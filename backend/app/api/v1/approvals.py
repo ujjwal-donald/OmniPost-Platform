@@ -33,6 +33,7 @@ from app.schemas.approvals import (
 from app.schemas.schemas import MessageResponse
 from app.services import approval_deadlines as deadlines
 from app.services import approvals as reviewers
+from app.services import client_memory
 from app.services.approval_links import (
     allowed_presets, create_link, expiry_bounds, link_status, manager_ids, utcnow,
     workspace_default,
@@ -303,7 +304,16 @@ async def remove_contact(brand_id: UUID, contact_id: UUID, request: Request,
         ip_address=client_ip(request),
     )
     await db.commit()
-    return MessageResponse(message="Contact removed." + (" Their phone and email were erased." if forget else ""))
+    message = "Contact removed."
+    if forget:
+        message += " Their phone and email were erased."
+        # Their name stays where they are quoted; say where, so it can be taken out too.
+        if (await get_feature(db, brand.workspace_id, client_memory.FEATURE)).enabled:
+            rules, comments = await client_memory.mentions_of_contact(db, brand.id, contact.id, contact.name)
+            if rules or comments:
+                message += (f" The client memory still names them in {rules} {'rule' if rules == 1 else 'rules'} and "
+                            f"{comments} {'comment' if comments == 1 else 'comments'}: remove those there if needed.")
+    return MessageResponse(message=message)
 
 
 # ── Deadlines (docs/approval_reminders_certificate_plan.md §2) ─────────

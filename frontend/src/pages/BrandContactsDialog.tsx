@@ -66,9 +66,10 @@ export function BrandContactsDialog({ brand, canEdit, onClose }: { brand: Brand;
   });
 
   const remove = useMutation({
-    mutationFn: () => api(`/brands/${brand.id}/contacts/${toRemove!.id}`, { method: "DELETE", query: { forget } }),
-    onSuccess: () => {
-      toast.success(forget ? "Contact removed and their details erased." : "Contact removed.");
+    mutationFn: () => api<{ message: string }>(`/brands/${brand.id}/contacts/${toRemove!.id}`, { method: "DELETE", query: { forget } }),
+    onSuccess: (r) => {
+      // The server adds where the client memory still names them, so give time to read it.
+      toast.success(r.message, { duration: forget ? 12_000 : undefined });
       setToRemove(null);
       setForget(false);
       refresh();

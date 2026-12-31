@@ -48,8 +48,11 @@ class PracticeProvider:
                 tags = tags if brief else ["Photo", "Practice"]
             else:
                 text = brief
+            # Asked to check the photos too: always one made-up note, on the first photo and rule.
+            notes = {"photo_notes": [{"photo": 1, "rule": 1, "shows": "Practice sign"}]} \
+                if output is prompts.CheckedCaptionOptions else {}
             result.data = output(options=[
                 {"caption": f"[Practice option {i}] {text}", "hashtags": tags, "cta": "Find out more"}
                 for i in (1, 2, 3)
-            ])
+            ], **notes)
         return result

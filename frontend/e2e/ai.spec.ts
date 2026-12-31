@@ -107,6 +107,77 @@ test("write with AI from the post's photo, with no brief", async ({ page, reques
   }
 });
 
+test("the client's rules go to the AI, and a photo that may break one is pointed out", async ({ page, request }) => {
+  test.skip(test.info().project.name !== "chrome", "Turns AI on for the whole test platform: runs in chrome only.");
+  const errors = watchErrors(page);
+  const a = await newAccount(request, "Rita Rules");
+  const headers = { Authorization: `Bearer ${a.token}` };
+  const { brandId, postId } = await newBrandAndPost(request, a);
+  const upload = await request.post("/api/v1/media/upload", {
+    headers, multipart: { post_id: postId, file: { name: "shop.png", mimeType: "image/png", buffer: PIXEL } },
+  });
+  expect(upload.status()).toBe(201);
+  const on = [...AI, "client_memory"];
+  for (const key of on) {
+    setGlobalFeature(key, "on");
+    setFeature(a.workspaceId, key, "on");
+  }
+  try {
+    const rule = await request.post(`/api/v1/brands/${brandId}/memory/rules`, { headers, data: { rule: "Never write the word sale" } });
+    expect(rule.status(), await rule.text()).toBe(201);
+    await signIn(page, a);
+    await open(page, `/posts/${postId}?brand=${brandId}`);
+    await page.getByRole("button", { name: "Write with AI" }).click();
+    const write = page.getByRole("dialog", { name: "Write with AI" });
+    await expect(write.getByText(/the client’s rules and the text and photos you give here are sent/)).toBeVisible();
+    await write.getByRole("button", { name: "Write three options" }).click();
+    // The practice writer can't see: it always makes up one note about the first photo.
+    const warning = "Photo 1 shows “Practice sign”. Rule: Never write the word sale";
+    await expect(write.getByText(warning)).toBeVisible();
+    await expect(write.getByText("The AI was given 1 rule from this client.")).toBeVisible();
+    await expectNoSideways(page, "Write with AI with a photo warning");
+    const axe = await new AxeBuilder({ page }).include('[role="dialog"]').withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]).analyze();
+    expect(axe.violations.map((v) => v.id), "accessibility").toEqual([]);
+
+    // It stays by the photos after the text is used, and never stops the post.
+    await write.getByRole("button", { name: "Use option 1" }).click();
+    await expect(write).toHaveCount(0);
+    await expect(page.getByText(warning)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Send for approval" })).toBeEnabled();
+
+    // Written from words only: nothing new was looked at, so what was said stays.
+    await page.getByRole("button", { name: "Write with AI" }).click();
+    await write.getByRole("button", { name: "Photo 1" }).click();
+    await write.getByLabel("Anything to add? (optional)").fill("Fresh bread");
+    await write.getByRole("button", { name: /^Write three/ }).click();
+    await expect(write.getByText("[Practice option 1] Fresh bread")).toBeVisible();
+    await expect(write.getByText(warning)).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(page.getByText(warning)).toBeVisible();
+
+    // The AI left two options empty (the server drops those): said, with what to do.
+    await page.route("**/ai/captions", async (route) => {
+      const answer = await route.fetch();
+      const body = await answer.json();
+      await route.fulfill({ response: answer, json: { ...body, options: body.options.slice(0, 1) } });
+    });
+    await page.getByRole("button", { name: "Write with AI" }).click();
+    await write.getByRole("button", { name: /^Write three/ }).click();
+    await expect(write.getByText("The AI wrote only 1 option this time. Press “Write three more” to ask again.")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await page.unroute("**/ai/captions");
+
+    // The photo goes, and the warning with it.
+    await page.getByRole("button", { name: /^Remove/ }).first().click();
+    const confirm = page.getByRole("alertdialog").getByRole("button", { name: /Remove/ });
+    if (await confirm.isVisible().catch(() => false)) await confirm.click();
+    await expect(page.getByText(warning)).toHaveCount(0);
+    expect(errors, "script errors").toEqual([]);
+  } finally {
+    for (const key of on) setGlobalFeature(key, "off");
+  }
+});
+
 test("staff see a workspace's AI use in numbers, never its text", async ({ page, request }) => {
   test.skip(test.info().project.name !== "chrome", "Turns AI on for the whole test platform: runs in chrome only.");
   const errors = watchErrors(page);

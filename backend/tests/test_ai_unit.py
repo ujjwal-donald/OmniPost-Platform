@@ -33,6 +33,21 @@ def test_brief_and_caption_are_wrapped_as_material():
     assert "shorter" in prompts.rewrite_prompt("Hello", "shorter").lower()
 
 
+def test_client_rules_reach_the_ai_without_contact_details():
+    assert "client_rules" not in prompts.system_prompt(brand(), [])
+    text = prompts.system_prompt(brand(), [], ["No prices", "Festival posts in Marathi"])
+    assert "<client_rules>\n1. No prices\n2. Festival posts in Marathi\n</client_rules>" in text
+    for rule, sent in (("Call 98765 43210 first", "Call [number] first"), ("Call +91-98765-43210", "Call [number]"),
+                       ("Mail ravi.k@shop.co.in", "Mail [email]"), ("No posts from 24-12-2026 to 01-01-2027",) * 2,
+                       ("Never under ₹1,00,000",) * 2, ("Open 24/7, since 1998",) * 2):
+        assert prompts.rule_text(rule) == sent
+
+
+def test_the_provider_accepts_the_schema_that_also_checks_photos():
+    schema = anthropic.transform_schema(prompts.CheckedCaptionOptions)
+    assert set(schema["required"]) == {"options", "photo_notes"}
+
+
 def test_strictest_limit_wins_and_no_choice_means_all_networks():
     assert prompts.character_limit(["facebook", "linkedin"]) == 3_000
     assert prompts.character_limit([]) == 2_200
@@ -55,6 +70,23 @@ def test_problems_name_the_network_and_the_banned_word():
     assert not any("Facebook" in p for p in problems)
     option = captions.Option(caption="The best in town brew", hashtags=[], cta=None)
     assert captions.problems_for(option, brand(), ["facebook"]) == ["Uses “best in town”, which this brand avoids."]
+
+
+def test_a_past_year_nobody_gave_is_pointed_out():
+    now = captions.datetime.now(captions.timezone.utc).year
+
+    def said(given="Diwali post", **text):
+        return captions.old_years(captions.Option(**{"caption": "", **text}), given)
+
+    assert said(hashtags=[f"दीवाली{now - 2}"]) == [f"Mentions the year {now - 2}. Check that it's right."]
+    assert said(caption="दिवाली २०२४ की शुभकामनाएँ") == ["Mentions the year 2024. Check that it's right."]
+    assert said(given="Our 2024 award", caption="Proud of our 2024 award") == []
+    assert said(caption=f"See you in {now} and {now + 1}. Since 1998, for ₹2024, call 9820242024.", cta=None) == []
+
+
+def test_every_write_request_asks_for_three_full_options():
+    for prompt in (prompts.write_prompt("Diwali offer"), prompts.write_prompt("", 1)):
+        assert prompts.ALL_THREE in prompt
 
 
 def test_month_boundaries():

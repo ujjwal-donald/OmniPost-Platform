@@ -55,6 +55,8 @@ The **workspace** is the boundary between customers. Every brand, post, media fi
 | Table | What it stores | Notes |
 |---|---|---|
 | `approval_logs` | Every submit, approve, reject and invalidate action on a post, who did it, the content hash at that moment, and any rejection reason | **Append-only.** This is the "approval evidence" that proves exactly which version was approved. |
+| `client_rules` | What is always true for a brand's client ("Never show prices"), who asked for it and when | At most 30 per brand. The staff console's database role cannot read it. |
+| `change_request_texts` | The post's words at the moment someone asked for changes | Deleted with the post. The staff console's database role cannot read it. |
 | `social_accounts` | Connected Facebook pages, Instagram business accounts and LinkedIn profiles/pages | Access and refresh tokens are **encrypted** (Fernet). Tracks token expiry and a `needs_reauth` flag. Unique per workspace + platform + account. |
 | `publish_jobs` | One row per post per target account: status, scheduled time, attempt number, filtered result (post ID and URL), error message | Statuses: `queued`, `processing`, `completed`, `failed`, `cancelled`, `needs_review`. The post's overall status is derived from its jobs. |
 

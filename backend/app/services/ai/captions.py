@@ -15,10 +15,15 @@ Order of every request (docs/post_types_reports_ai_plan.md §4.2):
 5. Check each option against the chosen networks' limits and the brand's
    banned words, and say what is wrong instead of hiding it.
 
+The client's rules (client memory) go with every request while that feature
+is on. Whether the text really follows them is not checked here: a person
+reads it. A photo that may break a rule is reported, never refused.
+
 Nothing is published or approved here: the text goes into the editor as a
 draft, and the normal approval flow applies.
 """
 import logging
+import re
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from uuid import UUID
@@ -30,6 +35,7 @@ from app.config import settings
 from app.core.rate_limit import _hit
 from app.models import AIGeneration, AuditAction, Brand, OperationType, UsageLog, User, Workspace, WorkspaceMember
 from app.schemas.schemas import HASHTAG_MAX_COUNT, HASHTAG_MAX_LEN
+from app.services import client_memory
 from app.services.ai import prompts
 from app.services.ai.images import load_post_photos
 from app.services.ai.provider import AIProvider, AIUnavailable
@@ -70,10 +76,20 @@ class Option:
 
 
 @dataclass
+class PhotoWarning:
+    """The AI saw something in a photo that may break a client's rule."""
+    media_id: UUID
+    rule: str
+    shows: str
+
+
+@dataclass
 class Outcome:
     generation_id: UUID
     model: str
     options: list[Option]
+    rules_followed: int = 0     # how many client rules the AI was given
+    photo_warnings: list[PhotoWarning] = field(default_factory=list)
 
 
 # ── Allowance ──────────────────────────────────────────────────────────
@@ -231,6 +247,40 @@ def problems_for(option: Option, brand: Brand, platforms: list[str], *, hashtags
     return found
 
 
+_YEAR = re.compile(r"(?<![\d₹.,])\d{4}(?!\d)")
+FIRST_YEAR = 2010   # an older one is history ("since 1998"), not a slip
+
+
+def old_years(option: Option, given: str) -> list[str]:
+    """Past years in an option that weren't in what the person gave: usually a
+    slip, like #Diwali2024 two years later. Said, not removed: it may be on a photo."""
+    given_years = {int(y) for y in _YEAR.findall(given)}
+    text = " ".join(filter(None, [option.caption, option.cta, " ".join(option.hashtags)]))
+    years = sorted({int(y) for y in _YEAR.findall(text)} - given_years)
+    return [f"Mentions the year {y}. Check that it's right."
+            for y in years if FIRST_YEAR <= y < datetime.now(timezone.utc).year]
+
+
+SHOWS_MAX = 80
+
+
+def photo_warnings(notes, media_ids: list[UUID], rules: list[str]) -> list[PhotoWarning]:
+    """Only notes about a photo that was sent and a rule that exists, one per pair."""
+    found: dict[tuple[int, int], PhotoWarning] = {}
+    for note in notes:
+        shows = " ".join(note.shows.split()).strip("\"'“”‘’ ")[:SHOWS_MAX]
+        if shows and 1 <= note.photo <= len(media_ids) and 1 <= note.rule <= len(rules):
+            found.setdefault((note.photo, note.rule),
+                             PhotoWarning(media_ids[note.photo - 1], rules[note.rule - 1], shows))
+    return [found[key] for key in sorted(found)]
+
+
+async def client_rules(db, brand: Brand) -> list[str]:
+    if not (await get_feature(db, brand.workspace_id, client_memory.FEATURE)).enabled:
+        return []
+    return [rule.rule for rule, _saved_by in await client_memory.rules(db, brand.id)]
+
+
 # ── The shared path ────────────────────────────────────────────────────
 async def generate(db, provider: AIProvider | None, *, brand: Brand, user: User, action: str,
                    prompt: str, platforms: list[str], ip: str | None,
@@ -256,7 +306,11 @@ async def generate(db, provider: AIProvider | None, *, brand: Brand, user: User,
     photos = await load_post_photos(db, brand, media_ids or [])
 
     model = await get_setting(db, "ai_model")
-    system = prompts.system_prompt(brand, platforms)
+    rules = await client_rules(db, brand)
+    system = prompts.system_prompt(brand, platforms, rules)
+    check_photos = bool(photos and rules)
+    if check_photos:
+        prompt = f"{prompt}\n\n{prompts.PHOTO_CHECK}"
     max_tokens = prompts.MAX_TOKENS[action]
     # Upper bound: about 2 characters per token for Indian scripts, plus the
     # whole output budget, plus each photo's exact cost.
@@ -277,7 +331,7 @@ async def generate(db, provider: AIProvider | None, *, brand: Brand, user: User,
     db.add(row)
     await db.commit()   # releases the workspace lock before the slow call
 
-    output = {"write": prompts.CaptionOptions, "rewrite": prompts.RewriteOptions,
+    output = {"write": prompts.CheckedCaptionOptions if check_photos else prompts.CaptionOptions, "rewrite": prompts.RewriteOptions,
               "hashtags": prompts.HashtagSuggestion}[action]
     try:
         result = await provider.generate(model=model, system=system, prompt=prompt, output=output,
@@ -301,7 +355,7 @@ async def generate(db, provider: AIProvider | None, *, brand: Brand, user: User,
         if action == "rewrite":
             option.problems = problems_for(option, brand, platforms, hashtags=post_hashtags, cta=post_cta)
         elif action == "write":
-            option.problems = problems_for(option, brand, platforms)
+            option.problems = problems_for(option, brand, platforms) + old_years(option, prompt)
     row.status = "completed"
     db.add(UsageLog(workspace_id=workspace_id, user_id=user.id, operation=OperationType.AI_GENERATION,
                     meta={"generation_id": str(row.id), "action": action, "model": row.model,
@@ -318,7 +372,10 @@ async def generate(db, provider: AIProvider | None, *, brand: Brand, user: User,
     await db.commit()
     if not options:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, NO_OPTIONS)
-    return Outcome(generation_id=row.id, model=row.model, options=options)
+    return Outcome(
+        generation_id=row.id, model=row.model, options=options, rules_followed=len(rules),
+        photo_warnings=photo_warnings(result.data.photo_notes, media_ids or [], rules) if check_photos else [],
+    )
 
 
 def _options(data, action: str) -> list[Option]:

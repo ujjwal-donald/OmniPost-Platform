@@ -24,6 +24,7 @@ import { Link, useBlocker, useLocation, useNavigate, useParams, useSearchParams 
 import { toast } from "sonner";
 
 import { BrandChoices } from "@/components/BrandPicker";
+import { ClientMemoryPanel, KeepAsRule } from "@/components/ClientMemory";
 import { StatusBadge } from "@/components/common";
 import { SafeImage } from "@/components/SafeImage";
 import { BentoGrid, Tile } from "@/components/Tile";
@@ -45,15 +46,16 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { api, ApiError, type Post } from "@/lib/api";
-import { REWRITE_LABEL, type AIUse, type RewriteStyle } from "@/lib/ai";
+import { REWRITE_LABEL, type AIUse, type PhotoWarning, type RewriteStyle } from "@/lib/ai";
 import { useAuth } from "@/lib/auth";
 import { brandColor, brandStyle } from "@/lib/brandColor";
+import { useMemoryOn } from "@/lib/clientMemory";
 import { daysUntil, formatDuration, humanize, PLATFORMS, platformName, toLocalInputValue, type Platform, type PostFormat } from "@/lib/format";
 import { keys, useAccounts, useAiAllowance, useFeatureOff, useMembers, useMyRole, useTemplates, type Template } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 import { useWorkspace } from "@/lib/workspace";
 
-import { AIHashtagsDialog, AIRewriteDialog, AIWriteDialog } from "./AIDialogs";
+import { AIHashtagsDialog, AIRewriteDialog, AIWriteDialog, PhotoWarnings } from "./AIDialogs";
 import { ApprovalActions, ApprovalRecord, usePostHistory } from "./ApprovalPanel";
 import { InstagramFormatPicker, instagramNotice } from "./instagram";
 import { CHAR_LIMIT, HashtagInput, limitState, LimitRing, facebookMediaNotice, linkedinMediaNotice, PlatformMark, PlatformPreview, renderPostText, textLength } from "./parts";
@@ -217,6 +219,7 @@ export function PostStudioPage() {
     },
   });
   const history = usePostHistory(id);
+  const memoryOn = useMemoryOn();
 
   const brandId = post.data?.brand_id ?? params.get("brand") ?? undefined;
   const brand = brands.find((b) => b.id === brandId);
@@ -472,6 +475,8 @@ export function PostStudioPage() {
   const [aiWriteOpen, setAiWriteOpen] = useState(false);
   const [rewriteStyle, setRewriteStyle] = useState<RewriteStyle | null>(null);
   const [aiTagsOpen, setAiTagsOpen] = useState(false);
+  // What the AI last said about each photo it looked at. Gone with the photo, or on the next visit.
+  const [photoWarnings, setPhotoWarnings] = useState<PhotoWarning[]>([]);
   const rewriteStyles: RewriteStyle[] = ["shorter", "friendlier", "more_formal", ...(brand && brand.language !== "en" ? (["brand_language"] as const) : [])];
 
   function applyAI(u: AIUse) {
@@ -807,11 +812,26 @@ export function PostStudioPage() {
               )}
               {changesRequested && (
                 <Banner tone="warning" icon={Undo2}>
-                  <span className="text-foreground">{members.data?.find((m) => m.user_id === changesRequested.user_id)?.full_name ?? "A reviewer"} asked for changes.</span>
+                  <span className="text-foreground">{changesRequested.approval_link_id
+                      ? `${changesRequested.actor_name ?? "The client"} (client)`
+                      : (members.data?.find((m) => m.user_id === changesRequested.user_id)?.full_name ?? "A reviewer")}{" "}
+                    asked for changes.
+                  </span>
                   {changesRequested.rejection_reason && (
                     <blockquote className="m-0 mt-2 border-l-2 border-warning-border pl-3">{changesRequested.rejection_reason}</blockquote>
                   )}
                   <span className="mt-2 block">Edit the post, then send it for approval again.</span>
+                  {memoryOn && brand && changesRequested.rejection_reason && (
+                    <KeepAsRule
+                      brand={brand}
+                      source={{
+                        logId: changesRequested.id,
+                        words: changesRequested.rejection_reason,
+                        saidBy: changesRequested.actor_name ?? members.data?.find((m) => m.user_id === changesRequested.user_id)?.full_name ?? null,
+                        at: changesRequested.created_at,
+                      }}
+                    />
+                  )}
                 </Banner>
               )}
               {expiring.length > 0 && (
@@ -874,6 +894,8 @@ export function PostStudioPage() {
               </div>
               <InstagramFormatPicker value={igFormat} notice={p ? igNotice : undefined} disabled={!editable} onChange={setInstagramFormat} />
             </Section>
+
+            {memoryOn && brand && editable && <ClientMemoryPanel key={brand.id} brand={brand} postId={id} />}
 
             {tab === "all" ? (
               <>
@@ -1005,6 +1027,7 @@ export function PostStudioPage() {
 
             {/* Photos right after the words: usually the first thing a business has ready. */}
             {mediaSection}
+            <PhotoWarnings warnings={photoWarnings} photoIds={aiPhotos.map((x) => x.id)} />
 
             {tab === "all" && (
               <>
@@ -1127,7 +1150,7 @@ export function PostStudioPage() {
       <TemplateFillDialog key={filling?.id ?? "none"} template={filling} brand={brand} onClose={() => setFilling(null)} onUse={applyTemplate} />
       {aiShown && (
         <>
-          <AIWriteDialog open={aiWriteOpen} brand={brand} photos={aiPhotos} onClose={() => setAiWriteOpen(false)} onUse={applyAI} />
+          <AIWriteDialog open={aiWriteOpen} brand={brand} photos={aiPhotos} onClose={() => setAiWriteOpen(false)} onUse={applyAI} onPhotosChecked={(ids, found) => setPhotoWarnings((was) => [...was.filter((w) => !ids.includes(w.media_id)), ...found])} />
           <AIRewriteDialog style={rewriteStyle} brand={brand} caption={form.caption} hashtags={form.hashtags} cta={form.cta} onClose={() => setRewriteStyle(null)} onUse={applyAI} />
           <AIHashtagsDialog open={aiTagsOpen} brand={brand} caption={form.caption} current={form.hashtags} onClose={() => setAiTagsOpen(false)} onUse={applyAI} />
         </>
@@ -1192,6 +1215,7 @@ export function PostStudioPage() {
             <AlertDialogDescription>
               {status === "scheduled" ? "Its schedule is cancelled too. " : ""}This can’t be undone. Posts already live on social media are not
               removed from there.
+              {memoryOn && history.data?.some((h) => h.action === "rejected") && " Comments about it leave the client memory too. Saved rules stay."}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

@@ -65,6 +65,10 @@ FEATURES: tuple[FeatureDef, ...] = (
     FeatureDef("approval_reminders", "Approval deadlines and reminders",
                "Give each post sent for approval a deadline, remind reviewers before and after it, "
                "and escalate overdue posts to the managers.", _BOOL, "Approvals"),
+    # ── Client memory (0024) ──────────────────────────────────────────
+    FeatureDef("client_memory", "Client memory",
+               "Beside the caption, show the rules a client's posts must follow and the changes "
+               "they asked for before.", _BOOL, "Approvals", global_enabled=False),
     # ── Notifications (0010) ──────────────────────────────────────────
     FeatureDef("email_notifications", "Email notifications",
                "Email managers about posts waiting for them, deadline reminders and overdue posts, "

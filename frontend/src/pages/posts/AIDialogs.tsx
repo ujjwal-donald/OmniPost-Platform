@@ -16,8 +16,9 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Label } from "@/components/ui/label";
 import { SafeImage } from "@/components/SafeImage";
 import { Skeleton } from "@/components/ui/skeleton";
-import { REWRITE_LABEL, type AIUse, type RewriteStyle } from "@/lib/ai";
+import { REWRITE_LABEL, type AIUse, type PhotoWarning, type RewriteStyle } from "@/lib/ai";
 import { api, ApiError, type Brand, type Schemas } from "@/lib/api";
+import { count, useMemoryOn } from "@/lib/clientMemory";
 import { formatDate } from "@/lib/format";
 import { useAiAllowance } from "@/lib/queries";
 import { cn } from "@/lib/utils";
@@ -64,6 +65,7 @@ function UsageBar({ label, used, limit }: { label: string; used: number; limit: 
 }
 
 export function AllowanceNote({ photos = false }: { photos?: boolean }) {
+  const memoryOn = useMemoryOn();
   const allowance = useAiAllowance();
   const a = allowance.data;
   const team = a && a.limit_tokens != null && a.limit_tokens > 0;
@@ -82,7 +84,7 @@ export function AllowanceNote({ photos = false }: { photos?: boolean }) {
     <div className="flex flex-col gap-3 border-t pt-3">
       {usage}
       <p className="m-0 text-xs leading-5 text-muted-foreground">
-        Your brand profile and the text {photos ? "and photos " : ""}you give here are sent to our AI provider to write suggestions.
+        Your brand profile{memoryOn && ", the client’s rules"} and the text {photos ? "and photos " : ""}you give here are sent to our AI provider to write suggestions.
         {photos ? " Each photo uses about as much of the allowance as one more request." : ""} Read them before you use them:
         nothing is posted until someone approves it.
       </p>
@@ -100,6 +102,40 @@ function Problems({ items }: { items: string[] }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+/** Says the AI was given the client's rules, never that it kept them all. */
+function RulesNote({ rules }: { rules: number | undefined }) {
+  if (!rules) return null;
+  return <p className="m-0 text-xs text-muted-foreground">The AI was given {count(rules, "rule")} from this client. It can still miss one, so read each option.</p>;
+}
+
+/** Now and then the AI leaves an option empty; the server drops it. */
+function FewerNote({ got, again }: { got: number; again: string }) {
+  if (got >= 3) return null;
+  return <p className="m-0 text-[13px] text-warning">The AI wrote only {count(got, "option")} this time. Press “{again}” to ask again.</p>;
+}
+
+/** The photo itself may break a client's rule: said, never blocked. */
+export function PhotoWarnings({ warnings, photoIds }: { warnings: PhotoWarning[]; photoIds: string[] }) {
+  const shown = warnings.filter((w) => photoIds.includes(w.media_id));
+  if (!shown.length) return null;
+  return (
+    <div role="status" className="flex items-start gap-3 rounded-xl border border-warning-border bg-warning-soft/60 px-4 py-3 text-sm leading-5">
+      <TriangleAlert className="mt-0.5 size-4 flex-none text-warning" aria-hidden="true" />
+      <div className="min-w-0 flex-1 text-secondary-foreground">
+        <p className="m-0 font-medium text-foreground">{shown.length === 1 ? "A photo may break a client’s rule" : "Photos may break the client’s rules"}</p>
+        <ul className="m-0 mt-1 flex flex-col gap-1 p-0">
+          {shown.map((w) => (
+            <li key={`${w.media_id} ${w.rule}`} className="list-none [overflow-wrap:anywhere]">
+              Photo {photoIds.indexOf(w.media_id) + 1} shows “{w.shows}”. Rule: {w.rule}
+            </li>
+          ))}
+        </ul>
+        <p className="m-0 mt-1 text-[13px] text-muted-foreground">Check the photo yourself, and change it if the rule applies.</p>
+      </div>
+    </div>
   );
 }
 
@@ -194,11 +230,14 @@ export function AIWriteDialog({
   photos = [],
   onClose,
   onUse,
+  onPhotosChecked,
 }: {
   open: boolean;
   brand: Brand | undefined;
   photos?: AIPhoto[];
   onClose: () => void;
+  /** The AI looked at these photos: what it saw replaces what it said about them before. */
+  onPhotosChecked: (mediaIds: string[], warnings: PhotoWarning[]) => void;
   onUse: (u: AIUse) => void;
 }) {
   const [brief, setBrief] = useState("");
@@ -215,7 +254,11 @@ export function AIWriteDialog({
 
   const ask = useAsk<{ brief: string; platforms: string[]; media_ids: string[] }>(`/brands/${brand?.id}/ai/captions`);
   const ready = !!brief.trim() || mediaIds.length > 0;
-  const run = () => ask.mutate({ brief: brief.trim(), platforms: PLATFORMS, media_ids: mediaIds });
+  const run = () =>
+    ask.mutate(
+      { brief: brief.trim(), platforms: PLATFORMS, media_ids: mediaIds },
+      { onSuccess: (r) => onPhotosChecked(mediaIds, r.photo_warnings) },
+    );
   const hasPhotos = photos.length > 0;
 
   return (
@@ -259,17 +302,22 @@ export function AIWriteDialog({
         ) : ask.isError ? (
           <ErrorLine error={ask.error} />
         ) : ask.data ? (
-          <ol className="m-0 flex flex-col gap-3 p-0">
-            {ask.data.options.map((o, i) => (
-              <OptionCard
-                key={i}
-                index={i}
-                option={o}
-                showExtras
-                onUse={() => onUse({ generationId: ask.data.generation_id, caption: o.caption ?? "", hashtags: o.hashtags, cta: o.cta })}
-              />
-            ))}
-          </ol>
+          <>
+            <PhotoWarnings warnings={ask.data.photo_warnings} photoIds={photos.map((p) => p.id)} />
+            <RulesNote rules={ask.data.rules_followed} />
+            <FewerNote got={ask.data.options.length} again="Write three more" />
+            <ol className="m-0 flex flex-col gap-3 p-0">
+              {ask.data.options.map((o, i) => (
+                <OptionCard
+                  key={i}
+                  index={i}
+                  option={o}
+                  showExtras
+                  onUse={() => onUse({ generationId: ask.data.generation_id, caption: o.caption ?? "", hashtags: o.hashtags, cta: o.cta })}
+                />
+              ))}
+            </ol>
+          </>
         ) : null}
         <AllowanceNote photos={mediaIds.length > 0} />
       </DialogContent>
@@ -328,6 +376,8 @@ export function AIRewriteDialog({
             ))}
           </ol>
         ) : null}
+        {ask.isSuccess && <FewerNote got={ask.data.options.length} again="Try again" />}
+        {ask.isSuccess && <RulesNote rules={ask.data.rules_followed} />}
         <Button variant="outline" className="self-start" onClick={run} disabled={ask.isPending}>
           <RotateCcw aria-hidden="true" /> Try again
         </Button>

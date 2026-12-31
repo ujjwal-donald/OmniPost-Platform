@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 
+import { ClientMemoryDialog } from "@/components/ClientMemory";
 import { EmptyState, LoadError, PageHeader } from "@/components/common";
 import { BrandLogo } from "@/components/PostThumb";
 import { BentoGrid, Tile } from "@/components/Tile";
@@ -25,6 +26,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { deadlineHourPresets, describeHours, useDeadlineOptions } from "@/lib/approvals";
 import { api, ApiError, type Brand } from "@/lib/api";
 import { BANNED_TERMS_MAX, bannedTermsText, parseBannedTerms } from "@/lib/bannedTerms";
+import { useMemoryOn } from "@/lib/clientMemory";
 import { humanize } from "@/lib/format";
 import { keys, useMyRole, useTemplates } from "@/lib/queries";
 import { useWorkspace } from "@/lib/workspace";
@@ -61,6 +63,8 @@ export function BrandsPage() {
   const isAdmin = role === "owner" || role === "admin";
   const [editing, setEditing] = useState<Brand | "new" | null>(null);
   const [contactsOf, setContactsOf] = useState<Brand | null>(null);
+  const [memoryOf, setMemoryOf] = useState<Brand | null>(null);
+  const memoryOn = useMemoryOn();
   const [rulesOf, setRulesOf] = useState<Brand | null>(null);
   const [toRemove, setToRemove] = useState<Brand | null>(null);
   const qc = useQueryClient();
@@ -128,13 +132,18 @@ export function BrandsPage() {
                 </div>
               )}
             </dl>
-            <div className="mt-auto flex gap-3">
+            <div className="mt-auto flex flex-wrap gap-x-3 gap-y-1">
               <button type="button" className="font-semibold text-accent-foreground" onClick={() => setEditing(b)}>
                 Edit
               </button>
               <button type="button" className="font-semibold text-accent-foreground" onClick={() => setContactsOf(b)}>
                 Client contacts
               </button>
+              {memoryOn && (
+                <button type="button" className="font-semibold text-accent-foreground" onClick={() => setMemoryOf(b)}>
+                  Client memory
+                </button>
+              )}
               {isAdmin && deadlines.data?.enabled && (
                 <button type="button" className="font-semibold text-accent-foreground" onClick={() => setRulesOf(b)}>
                   Approval rules
@@ -151,6 +160,7 @@ export function BrandsPage() {
       )}
 
       {contactsOf && <BrandContactsDialog brand={contactsOf} canEdit={isAdmin} onClose={() => setContactsOf(null)} />}
+      {memoryOf && <ClientMemoryDialog brand={memoryOf} onClose={() => setMemoryOf(null)} />}
       {editing && <BrandDialog brand={editing === "new" ? undefined : editing} onClose={() => setEditing(null)} />}
       {rulesOf && <ApprovalRulesDialog brand={rulesOf} onClose={() => setRulesOf(null)} />}
 

@@ -1237,6 +1237,99 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/brands/{brand_id}/memory": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Memory
+         * @description What Post Studio shows beside the caption.
+         */
+        get: operations["get_memory_api_v1_brands__brand_id__memory_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/brands/{brand_id}/memory/comments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Comments */
+        get: operations["list_comments_api_v1_brands__brand_id__memory_comments_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/brands/{brand_id}/memory/comments/{log_id}/hide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Hide Comment
+         * @description Take a comment out of the memory (a phone number in it, say), and its
+         *     words out of any rule made from it. The approval record keeps it.
+         */
+        post: operations["hide_comment_api_v1_brands__brand_id__memory_comments__log_id__hide_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/brands/{brand_id}/memory/rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add Rule */
+        post: operations["add_rule_api_v1_brands__brand_id__memory_rules_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/brands/{brand_id}/memory/rules/{rule_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove Rule */
+        delete: operations["remove_rule_api_v1_brands__brand_id__memory_rules__rule_id__delete"];
+        options?: never;
+        head?: never;
+        /** Change Rule */
+        patch: operations["change_rule_api_v1_brands__brand_id__memory_rules__rule_id__patch"];
+        trace?: never;
+    };
     "/api/v1/public/approval/view": {
         parameters: {
             query?: never;
@@ -2627,6 +2720,21 @@ export interface components {
             /** Tokens Per Month */
             tokens_per_month: number | null;
         };
+        /**
+         * AIPhotoWarning
+         * @description Something in a photo may break one of the client's rules. A person decides.
+         */
+        AIPhotoWarning: {
+            /**
+             * Media Id
+             * Format: uuid
+             */
+            media_id: string;
+            /** Rule */
+            rule: string;
+            /** Shows */
+            shows: string;
+        };
         /** AIResponse */
         AIResponse: {
             /**
@@ -2638,6 +2746,16 @@ export interface components {
             model: string;
             /** Options */
             options: components["schemas"]["AIOption"][];
+            /**
+             * Rules Followed
+             * @default 0
+             */
+            rules_followed: number;
+            /**
+             * Photo Warnings
+             * @default []
+             */
+            photo_warnings: components["schemas"]["AIPhotoWarning"][];
         };
         /** AIRewriteRequest */
         AIRewriteRequest: {
@@ -4007,6 +4125,114 @@ export interface components {
             saves?: number | null;
             /** Platform */
             platform: string;
+        };
+        /** ClientCommentListResponse */
+        ClientCommentListResponse: {
+            /** Items */
+            items: components["schemas"]["ClientCommentResponse"][];
+            /** Total */
+            total: number;
+            /** Page */
+            page: number;
+            /** Limit */
+            limit: number;
+        };
+        /** ClientCommentResponse */
+        ClientCommentResponse: {
+            /**
+             * Log Id
+             * Format: uuid
+             */
+            log_id: string;
+            /**
+             * Post Id
+             * Format: uuid
+             */
+            post_id: string;
+            /** Post Title */
+            post_title?: string | null;
+            /** Words */
+            words: string;
+            /** Said By */
+            said_by?: string | null;
+            /** From Client */
+            from_client: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Wording */
+            wording?: components["schemas"]["CommentWording"][] | null;
+            /** Has Rule */
+            has_rule: boolean;
+        };
+        /** ClientMemoryResponse */
+        ClientMemoryResponse: {
+            /** Rules */
+            rules: components["schemas"]["ClientRuleResponse"][];
+            /** Max Rules */
+            max_rules: number;
+            /** Comments */
+            comments: components["schemas"]["ClientCommentResponse"][];
+            /** Comments Total */
+            comments_total: number;
+            /** Can Hide */
+            can_hide: boolean;
+        };
+        /** ClientRuleCreate */
+        ClientRuleCreate: {
+            /** Rule */
+            rule: string;
+            /** Asked By Name */
+            asked_by_name?: string | null;
+            /** Asked On */
+            asked_on?: string | null;
+            /** Source Log Id */
+            source_log_id?: string | null;
+        };
+        /** ClientRuleResponse */
+        ClientRuleResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Rule */
+            rule: string;
+            /** Asked By Name */
+            asked_by_name?: string | null;
+            /** Asked On */
+            asked_on?: string | null;
+            /** Source Log Id */
+            source_log_id?: string | null;
+            /** Source Words */
+            source_words?: string | null;
+            /** Created By Name */
+            created_by_name?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Can Edit */
+            can_edit: boolean;
+        };
+        /** ClientRuleUpdate */
+        ClientRuleUpdate: {
+            /** Rule */
+            rule?: string | null;
+            /** Asked By Name */
+            asked_by_name?: string | null;
+            /** Asked On */
+            asked_on?: string | null;
+        };
+        /** CommentWording */
+        CommentWording: {
+            /** Platforms */
+            platforms: string[];
+            /** Text */
+            text: string;
         };
         /** ConnectStartResponse */
         ConnectStartResponse: {
@@ -8313,6 +8539,207 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReminderResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_memory_api_v1_brands__brand_id__memory_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brand_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientMemoryResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_comments_api_v1_brands__brand_id__memory_comments_get: {
+        parameters: {
+            query?: {
+                q?: string | null;
+                page?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                brand_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientCommentListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    hide_comment_api_v1_brands__brand_id__memory_comments__log_id__hide_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brand_id: string;
+                log_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_rule_api_v1_brands__brand_id__memory_rules_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brand_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClientRuleCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientRuleResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_rule_api_v1_brands__brand_id__memory_rules__rule_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brand_id: string;
+                rule_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    change_rule_api_v1_brands__brand_id__memory_rules__rule_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                brand_id: string;
+                rule_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClientRuleUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientRuleResponse"];
                 };
             };
             /** @description Validation Error */

@@ -43,6 +43,7 @@ from app.schemas.approvals import NewLinkResponse, ReviewerChoice, SubmitRespons
 from app.services import approval_deadlines as deadlines
 from app.services import approvals as reviewers
 from app.services import certificates
+from app.services import client_memory
 from app.services.ai import provenance
 from app.services.approval_links import create_link
 from app.services.audit import record_audit_event
@@ -623,6 +624,7 @@ async def reject_post(post_id: UUID, req: RejectRequest, request: Request,
                                          rejection_reason=req.reason), assignee)
     log.acted_by_assignee = by_assignee
     db.add(log)
+    await client_memory.keep_wording(db, log, post)
     record_audit_event(
         db, action=AuditAction.REJECT, entity_type="Post", entity_id=post.id,
         workspace_id=member.workspace_id, user_id=user.id, user_email=user.email,
