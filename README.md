@@ -1,10 +1,10 @@
 # OmniPost
 
-**B2B social media management platform** — one workspace where a business or agency manages its brands, creates content, runs approvals, and publishes to Facebook, Instagram and LinkedIn.
+**B2B social media management platform** — one workspace where a business or agency manages its brands, creates content, runs approvals, and publishes to Facebook, Instagram, LinkedIn and X.
 
 ![Python](https://img.shields.io/badge/python-3.12-blue) ![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688) ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-336791) ![Status](https://img.shields.io/badge/status-Phase%201%20MVP-orange) ![License](https://img.shields.io/badge/license-proprietary-lightgrey)
 
-> This repository contains the **backend** (API, database, background workers) and the **web app** (`frontend/`).
+> This repository contains the **backend** (API, database, background workers), the **web app** (`frontend/`) and the **public website** (`website/`).
 
 ---
 
@@ -31,28 +31,32 @@
 | **Brands** | Brand profiles: industry, audience, tone of voice, language, guidelines, logo |
 | **Content** | Posts with caption, hashtags, call-to-action and per-platform wording; 16 Smart Templates; image and video upload with carousel ordering |
 | **Approval** | Submit → approve / reject → publish, including approval by a client through a link without signing in. Every approval is tied to a fingerprint of the content. Deadlines with reminders and escalation; certificates with a public page to check them |
-| **Publishing** | Schedule or publish now to several accounts at once, per-account status, automatic retry of temporary failures, protection against duplicate posts, alerts for failed posts, content calendar. LinkedIn posts with one photo or 2–20 photos; one photo on Facebook and Instagram |
-| **Connections** | Facebook Pages and Instagram business accounts via Meta login; warnings before access expires |
+| **Publishing** | Schedule or publish now to several accounts at once, per-account status, automatic retry of temporary failures, protection against duplicate posts, alerts for failed posts, content calendar. Facebook: up to 10 photos or one video. Instagram: photo, carousel, Reel or Story. LinkedIn: up to 20 photos. X: text and photos |
+| **AI writing** | Write, rewrite and hashtags in Post Studio, also from the post's photos, with limits per workspace and member. Behind a feature switch |
+| **Reports** | Monthly brand report with the agency's logo |
+| **Connections** | Facebook Pages and Instagram business accounts via Meta login, LinkedIn personal profiles, X accounts; warnings before access expires |
 | **Trust** | Strict separation between customers, encrypted platform credentials, full audit trail, usage logging for future billing |
 | **Staff console** | Customers, plans, per-customer features, usage, templates and platform settings at `/admin` |
 
 ## Project status
 
-As of 30 November 2026.
+As of 31 December 2026.
 
 | Area | Status |
 |---|---|
 | Backend — Phase 1 | ✅ Complete |
-| Database — 27 tables, 11 migrations | ✅ Complete |
-| Automated backend tests — 267 | ✅ Passing |
+| Database — 36 tables, 24 migrations | ✅ Complete |
+| Automated backend tests — 907 | ✅ Passing |
 | Browser tests — Chrome, Firefox, Safari's engine, Android and iPhone screens | ✅ Passing (run outside this repository's CI) |
 | Web app and staff console | ✅ Phase 1 screens complete (`frontend/`) |
 | Live Facebook / Instagram publishing check | 🟡 Waiting on Meta developer app access |
-| LinkedIn posts with photos | 🟡 Built and tested with test accounts; not yet run against real LinkedIn |
-| LinkedIn connect flow | 🟡 Depends on LinkedIn developer app approval |
+| LinkedIn: connect a profile, posts with photos | 🟡 Built and tested with test accounts; not yet run against real LinkedIn ([setup](docs/linkedin_setup.md)) |
+| X (Twitter): connect an account, text and photos | 🟡 Built and tested with test accounts; not yet run against real X ([setup](docs/x_setup.md)) |
 | Email delivery | 🟡 Built; no email provider connected yet |
 | Hosted review environment | ⏳ Planned |
-| AI content generation | ⏳ Phase 2 |
+| AI writing | 🟡 Built; off for customers until released |
+| Performance numbers and Analytics page | 🟡 Built; off until released, and needs Meta's approval of two permissions |
+| Client memory | 🟡 Built; off until released |
 
 Details: [docs/04_progress_and_roadmap.md](docs/04_progress_and_roadmap.md)
 
@@ -65,7 +69,8 @@ Details: [docs/04_progress_and_roadmap.md](docs/04_progress_and_roadmap.md)
 | Background jobs | Celery workers + Celery Beat scheduler, Redis |
 | Media storage | Local disk (development), S3-compatible — Cloudflare R2 / MinIO (production) |
 | Security | bcrypt, PyJWT, Fernet encryption, HttpOnly refresh cookies, CSRF protection, rate limiting |
-| Platforms | Meta Graph API (Facebook, Instagram), LinkedIn API |
+| Platforms | Meta Graph API (Facebook, Instagram), LinkedIn API, X API |
+| AI | Anthropic Claude API |
 | Web app | React, TypeScript, Vite, Tailwind CSS, TanStack Query |
 | Local infrastructure | Docker Compose |
 
@@ -88,6 +93,7 @@ Details: [docs/04_progress_and_roadmap.md](docs/04_progress_and_roadmap.md)
 │   ├── docker-compose.yml Docker project "omnipost": database, Redis, API, worker, scheduler, web app
 │   └── Dockerfile
 ├── frontend/              web app (React + Vite)
+├── website/               public website (Astro)
 ├── scripts/               setup and start scripts (Windows .ps1, macOS/Linux .sh)
 ├── start-docker.cmd       Windows: double-click to run everything in Docker
 ├── deploy/                production setup for one Linux server (see deploy/README.md)
@@ -159,9 +165,9 @@ Every push to `main` and every pull request runs both backend suites in GitHub A
 
 ## Roadmap
 
-**Phase 1 (MVP), remaining:** live Meta publishing check, LinkedIn connect flow (subject to LinkedIn app approval) and a first check of photo posts against real LinkedIn, email provider, hosted review environment, end-to-end review and sign-off.
+**Phase 1 (MVP), remaining:** live Meta publishing check, first real posts on LinkedIn and X, email provider, hosted review environment, end-to-end review and sign-off.
 
-**Phase 2 and later:** AI-generated captions, hashtags and images (always through the approval workflow), Instagram carousels / Reels / Stories, team administration, multi-level approvals, analytics, billing, production hardening.
+**Phase 2 and later:** release of AI writing, performance numbers and client memory, AI-generated images (always through the approval workflow), multi-level approvals, billing.
 
 ## Security
 
