@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 
+import AxeBuilder from "@axe-core/playwright";
 import { expect, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 
 import { E2E_DIR, PYTHON, STAFF } from "./paths";
@@ -136,6 +137,17 @@ export async function finishSlip(page: Page) {
   await expect.poll(async () => (await slips.count()) === 0 || (await done.isVisible())).toBe(true);
   if (await slips.count()) await done.click();
   await expect(slips).toHaveCount(0);
+}
+
+/** Accessibility scan of the whole page (axe, WCAG 2.2 A and AA), safe in the middle of a test.
+ * Firefox (159 and 162) crashes when Playwright and the page both read `ariaLabelledByElements` of one
+ * element: getByRole("region", { name }) does the first and axe the second. So axe doesn't get to see
+ * it there, and reads the aria-labelledby attribute instead. Every rule still runs. */
+export async function fullPageScan(page: Page) {
+  if (page.context().browser()?.browserType().name() === "firefox") {
+    await page.evaluate(() => Object.defineProperty(Element.prototype, "ariaLabelledByElements", { configurable: true, get: () => null }));
+  }
+  return new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]).analyze();
 }
 
 /** Uncaught script errors break a screen; collect them so a test can fail on them. */

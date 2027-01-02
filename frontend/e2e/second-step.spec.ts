@@ -21,12 +21,18 @@ async function password(page: Page, who: { email: string; password: string }) {
   await page.getByRole("button", { name: "Sign in" }).click();
 }
 
-async function signOut(page: Page) {
-  await page.locator("#admin-side").getByRole("button", { name: "Sign out" }).click();
+/** The staff menu: always there on a wide screen, behind "Menu" on a phone. */
+async function staffMenu(page: Page, isMobile: boolean) {
+  if (isMobile) await page.getByRole("button", { name: "Menu", exact: true }).click();
+  return page.locator("#admin-side");
+}
+
+async function signOut(page: Page, isMobile: boolean) {
+  await (await staffMenu(page, isMobile)).getByRole("button", { name: "Sign out" }).click();
   await expect(page.getByLabel("Email")).toBeVisible();
 }
 
-test("a new staff login sets up a phone, then needs a code every time", async ({ page, request }) => {
+test("a new staff login sets up a phone, then needs a code every time", async ({ page, request, isMobile }) => {
   const errors = watchErrors(page);
   const me = await newAccount(request, "Nora Newstaff");
   makeStaff(me.email);
@@ -60,7 +66,7 @@ test("a new staff login sets up a phone, then needs a code every time", async ({
   await expect(consoleHome).toBeVisible(); // the session keeps it
 
   // Next time: the password, then a code. The next one, because each works once.
-  await signOut(page);
+  await signOut(page, isMobile);
   await password(page, me);
   await expect(page.getByRole("heading", { name: "Enter your code" })).toBeVisible();
   await page.getByLabel("6-digit code").fill("123456");
@@ -71,12 +77,12 @@ test("a new staff login sets up a phone, then needs a code every time", async ({
   await expect(consoleHome).toBeVisible();
 
   // Without the phone: a backup code, and the profile says how many are left.
-  await signOut(page);
+  await signOut(page, isMobile);
   await password(page, me);
   await page.getByLabel("6-digit code").fill(backup);
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(consoleHome).toBeVisible();
-  await page.locator("#admin-side").getByRole("link", { name: "Your profile" }).click();
+  await (await staffMenu(page, isMobile)).getByRole("link", { name: "Your profile" }).click();
   await expect(page.getByText("9 backup codes left.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Use a new phone" })).toBeVisible();
   expect(errors).toEqual([]);

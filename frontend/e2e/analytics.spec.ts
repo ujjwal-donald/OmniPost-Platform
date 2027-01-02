@@ -2,10 +2,9 @@
  * Performance numbers in the browser: on the post, on the Analytics page and in
  * the monthly report, and nothing at all while the feature is not released.
  */
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type APIRequestContext } from "@playwright/test";
 
-import { expectNoSideways, newAccount, newBrandAndPost, open, runMetrics, setGlobalFeature, signIn, watchErrors, type Account } from "./helpers";
+import { expectNoSideways, fullPageScan, newAccount, newBrandAndPost, open, runMetrics, setGlobalFeature, signIn, watchErrors, type Account } from "./helpers";
 
 test.describe.configure({ mode: "serial" });
 test.afterAll(() => setGlobalFeature("post_analytics", "off"));   // as customers have it today
@@ -49,7 +48,7 @@ test("numbers on the post, the Analytics page and the report", async ({ page, re
   await expect(networks.getByRole("listitem").filter({ hasText: "LinkedIn" })).toContainText("–");   // not 0
   await expect(page.getByText("This needs at least 5 posts with numbers.")).toBeVisible();
   await expectNoSideways(page, "/analytics");
-  const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]).analyze();
+  const axe = await fullPageScan(page);
   expect(axe.violations.map((v) => v.id)).toEqual([]);
 
   await page.getByRole("button", { name: "7 days" }).click();

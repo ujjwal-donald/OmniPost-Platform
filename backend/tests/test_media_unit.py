@@ -1,5 +1,6 @@
 """Photo cleaning on upload: upright, no location, colour profile kept."""
 import io
+from pathlib import Path
 
 import pytest
 from PIL import Image
@@ -76,3 +77,11 @@ def test_tall_photo_is_limited_by_its_height():
 ])
 def test_no_copy_when_not_needed_or_not_possible(data, ext):
     assert _display_copy(data, ext) is None
+
+
+def test_imagemath_is_not_used():
+    """CI accepts CVE-2026-137940 (a crash in PIL.ImageMath) only because we never call it."""
+    backend = Path(__file__).resolve().parents[1]
+    files = [f for folder in ("app", "tools", "seeds") for f in (backend / folder).rglob("*.py")]
+    assert files
+    assert [str(f) for f in files if "ImageMath" in f.read_text(encoding="utf-8")] == []

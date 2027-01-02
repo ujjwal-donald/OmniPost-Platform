@@ -2,10 +2,9 @@
  * Client memory: what a client asked for is beside the caption the next time
  * someone writes for them. Nothing at all while the feature is not released.
  */
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 
-import { expectNoSideways, newAccount, newBrandAndPost, open, setGlobalFeature, signIn, watchErrors, type Account } from "./helpers";
+import { expectNoSideways, fullPageScan, newAccount, newBrandAndPost, open, setGlobalFeature, signIn, watchErrors, type Account } from "./helpers";
 
 test.describe.configure({ mode: "serial" });
 test.afterAll(() => setGlobalFeature("client_memory", "off")); // as customers have it today
@@ -23,7 +22,7 @@ async function clientAsks(request: APIRequestContext, a: Account, brandId: strin
 }
 
 async function expectAccessible(page: Page) {
-  const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]).analyze();
+  const axe = await fullPageScan(page);
   expect(axe.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(" ")}`)).toEqual([]);
 }
 
